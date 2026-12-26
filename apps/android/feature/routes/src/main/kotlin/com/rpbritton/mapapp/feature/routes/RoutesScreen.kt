@@ -23,16 +23,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
@@ -77,6 +84,7 @@ fun RoutesScreen(
     viewModel: RoutesViewModel,
     tileBaseUrl: String,
     glyphBaseUrl: String,
+    mapSourceRevision: String,
     onOpenRoute: (String) -> Unit,
     onShareFile: (File) -> Unit,
 ) {
@@ -85,6 +93,8 @@ fun RoutesScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
+    var renameTarget by remember { mutableStateOf<Route?>(null) }
+    var deleteTarget by remember { mutableStateOf<Route?>(null) }
     val filteredRoutes = remember(state.routes, query) { filterRoutes(state.routes, query) }
     val styleSource = remember(context) { AssetStyleSource(context) }
 
@@ -153,13 +163,44 @@ fun RoutesScreen(
                 query = query,
                 tileBaseUrl = tileBaseUrl,
                 glyphBaseUrl = glyphBaseUrl,
+                mapSourceRevision = mapSourceRevision,
                 styleSource = styleSource,
                 onOpenRoute = onOpenRoute,
                 onShare = viewModel::shareRoute,
                 onToggleOffline = viewModel::toggleOffline,
+                onRetryOffline = viewModel::toggleOffline,
+                onRename = { renameTarget = it },
+                onDelete = { deleteTarget = it },
                 onImport = { importLauncher.launch(arrayOf("*/*")) },
             )
         }
+    }
+
+    renameTarget?.let { route ->
+        RenameRouteDialog(
+            route = route,
+            onDismiss = { renameTarget = null },
+            onConfirm = { name ->
+                viewModel.renameRoute(route, name)
+                renameTarget = null
+            },
+        )
+    }
+    deleteTarget?.let { route ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text("Delete route?") },
+            text = { Text("“${route.name}” and its offline cache will be removed from this device.") },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.deleteRoute(route)
+                    deleteTarget = null
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+            },
+        )
     }
 }
 
@@ -236,10 +277,14 @@ private fun LibraryTab(
     query: String,
     tileBaseUrl: String,
     glyphBaseUrl: String,
+    mapSourceRevision: String,
     styleSource: AssetStyleSource,
     onOpenRoute: (String) -> Unit,
     onShare: (Route) -> Unit,
     onToggleOffline: (Route) -> Unit,
+    onRetryOffline: (Route) -> Unit,
+    onRename: (Route) -> Unit,
+    onDelete: (Route) -> Unit,
     onImport: () -> Unit,
 ) {
     if (state.routes.isEmpty() && state.loaded) {
@@ -265,10 +310,14 @@ private fun LibraryTab(
                     catalog = catalog,
                     tileBaseUrl = tileBaseUrl,
                     glyphBaseUrl = glyphBaseUrl,
+                    mapSourceRevision = mapSourceRevision,
                     styleSource = styleSource,
                     onClick = { onOpenRoute(route.id) },
                     onShare = { onShare(route) },
                     onToggleOffline = { onToggleOffline(route) },
+                    onRetryOffline = { onRetryOffline(route) },
+                    onRename = { onRename(route) },
+                    onDelete = { onDelete(route) },
                 )
             }
         }
@@ -283,18 +332,23 @@ private fun RouteCard(
     catalog: SportProfileCatalog,
     tileBaseUrl: String,
     glyphBaseUrl: String,
+    mapSourceRevision: String,
     styleSource: AssetStyleSource,
     onClick: () -> Unit,
     onShare: () -> Unit,
     onToggleOffline: () -> Unit,
+    onRetryOffline: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
     val profile = catalog.profile(settings.activeProfileKey)
     val profileSettings = settings.settingsFor(profile.key)
     val layers = remember(profile.key, profileSettings.layerStack) { settings.layersFor(profile) }
     val mapping = remember(route.bounds) {
         catalog.resolvedDifficultyMapping(SportProfileCatalog.AUTO_MAPPING_KEY, route.bounds.center)
     }
-    val routePreviewStyle = remember(profile.key, layers, mapping.key, tileBaseUrl, glyphBaseUrl) {
+    val routePreviewStyle = remember(profile.key, layers, mapping.key, tileBaseUrl, glyphBaseUrl, mapSourceRevision) {
         MapStyleComposer.compose(
             source = styleSource,
             profile = profile,
@@ -302,6 +356,7 @@ private fun RouteCard(
             tileBaseUrl = tileBaseUrl,
             glyphBaseUrl = glyphBaseUrl,
             mapping = mapping,
+            mapSourceRevision = mapSourceRevision,
         )
     }
     val routeConfig = remember(layers) { layers.activeRouteConfig() }
@@ -333,8 +388,36 @@ private fun RouteCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onShare, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Share GPX", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box {
+                        IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "Route actions", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Share GPX") },
+                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onShare()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Rename") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onRename()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Delete") },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                                onClick = {
+                                    menuOpen = false
+                                    onDelete()
+                                },
+                            )
+                        }
                     }
                 }
                 route.description?.takeIf { it.isNotBlank() }?.let { description ->
@@ -349,10 +432,45 @@ private fun RouteCard(
                 Spacer(Modifier.height(8.dp))
                 RouteStatsInline(route)
                 Spacer(Modifier.height(6.dp))
-                OfflineToggleRow(route = route, onToggle = onToggleOffline, modifier = Modifier.padding(end = 6.dp))
+                OfflineToggleRow(
+                    route = route,
+                    onToggle = onToggleOffline,
+                    onRetry = onRetryOffline,
+                    modifier = Modifier.padding(end = 6.dp),
+                )
             }
         }
     }
+}
+
+@Composable
+private fun RenameRouteDialog(
+    route: Route,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by remember(route.id) { mutableStateOf(route.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename route") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Route name") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(name) },
+                enabled = name.isNotBlank(),
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

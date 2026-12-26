@@ -51,7 +51,6 @@ object MapLayerTypes {
         TrailsLayerType,
         PoiLayerType,
         RasterLayerType,
-        SegmentsLayerType,
         RouteLayerType,
         ArrowsLayerType,
     )
@@ -68,9 +67,7 @@ object MapLayerTypes {
             MapLayerKind.entries.firstOrNull { it.key == kindKey }
                 ?: error("Layer '$id' has unknown kind '$kindKey'")
         }
-        if (kind == MapLayerKind.ARROWS && settings.optStr("source") == SegmentsLayerType.LEGACY_TRAIL_HINTS) {
-            return SegmentsLayerType.parse(id, settings)
-        }
+        require(kind in byKind) { "Layer '$id' kind '${kind.key}' is disabled" }
         return type(kind).parse(id, settings)
     }
 

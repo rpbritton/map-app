@@ -155,6 +155,49 @@ class RouteRepositoryTest {
     }
 
     @Test
+    fun `rename and delete route update metadata and release files and pins`() = runTest {
+        val route = repository.importLocalFile("file-1.gpx", gpxBytes)
+        assertThat(repository.rename(route.id, "  Renamed ride  ")).isTrue()
+        assertThat(database.routeDao().get(route.id)!!.name).isEqualTo("Renamed ride")
+        assertThat(repository.rename(route.id, "   ")).isFalse()
+
+        repository.setOffline(route.id, enabled = true)
+        val key = com.rpbritton.mapapp.core.model.TileKey("base", com.rpbritton.mapapp.core.model.TileCoord(14, 1, 1))
+        store.put(key, com.rpbritton.mapapp.core.model.TileData(byteArrayOf(1, 2), com.rpbritton.mapapp.core.model.TileFormat.MVT))
+        store.pin(route.id, listOf(key))
+        overlayRepository.saveSegments(route.id, listOf(TrailSegment("h", listOf(LatLng(47.0, 9.0), LatLng(47.0, 9.1)))))
+
+        assertThat(repository.delete(route.id)).isTrue()
+        assertThat(database.routeDao().get(route.id)).isNull()
+        assertThat(File(route.localPath).exists()).isFalse()
+        assertThat(store.stats().totalTiles).isEqualTo(0)
+        assertThat(overlayRepository.loadSegments(route.id)).isEmpty()
+        assertThat(scheduler.cancelled).contains(route.id)
+        assertThat(repository.delete("missing")).isFalse()
+    }
+
+    @Test
+    fun `clearAllOffline and resetMapCaches release routes and browse cache`() = runTest {
+        val route = repository.importLocalFile("file-1.gpx", gpxBytes)
+        repository.setOffline(route.id, enabled = true)
+        val pinned = com.rpbritton.mapapp.core.model.TileKey("base", com.rpbritton.mapapp.core.model.TileCoord(14, 1, 1))
+        val browse = com.rpbritton.mapapp.core.model.TileKey("base", com.rpbritton.mapapp.core.model.TileCoord(14, 2, 2))
+        val data = com.rpbritton.mapapp.core.model.TileData(byteArrayOf(1, 2), com.rpbritton.mapapp.core.model.TileFormat.MVT)
+        store.put(pinned, data)
+        store.put(browse, data)
+        store.pin(route.id, listOf(pinned))
+        database.routeDao().setOffline(route.id, requested = true, state = OfflineState.READY.name, progress = 1f, bytes = 2, tiles = 1, error = null)
+
+        repository.resetMapCaches()
+
+        val routeRow = database.routeDao().get(route.id)!!
+        assertThat(routeRow.offlineRequested).isFalse()
+        assertThat(routeRow.offlineState).isEqualTo(OfflineState.NONE.name)
+        assertThat(store.stats().totalTiles).isEqualTo(0)
+        assertThat(scheduler.cancelled).contains(route.id)
+    }
+
+    @Test
     fun `reconcile frees pins of non-offline routes but keeps ready routes intact`() = runTest {
         val a = repository.importLocalFile("a.gpx", GpxCodecTestSupport.gpx("Route A"))
         val b = repository.importLocalFile("b.gpx", GpxCodecTestSupport.gpx("Route B"))

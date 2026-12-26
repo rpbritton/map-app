@@ -12,10 +12,13 @@ Kotlin branching in the UI.
   - a `profiles` list. Each profile declares metadata (`key`, `title`, `tagline`, `icon`,
     `map_hint`), optional profile customisation blocks, an ordered `layers` stack (bottom to top,
     each with `enabled`), and `legends`.
-    - `map`: `base_style` (MapLibre base JSON asset), `sprite`, hillshade tuning
+    - `map`: `base_style` (MapLibre base JSON asset), `sprite`, optional remote XYZ templates
+      `base_url` / `terrain_url` / `contours_url` (with optional `base_attribution` /
+      `terrain_attribution` / `contours_attribution`), hillshade tuning
       (`hillshade_flat`, `hillshade_tilted`, `hillshade_reference_tilt`), `max_tilt`,
       selected-trail styling, marker/route-preview/trail fallback colours, and optional
-      `waypoint_icons` overrides.
+      `waypoint_icons` overrides. Remote templates take precedence over imported MBTiles, which
+      take precedence over the bundled sample.
     - `offline`: `buffer_min_km` / `buffer_max_km` / `buffer_default_km`, per-source zoom ranges
       (`base_*`, `terrain_*`, `contours_*`) and size estimates.
   - Current layer kinds (each kind has one model/parser, one style renderer and one settings
@@ -39,15 +42,9 @@ Kotlin branching in the UI.
       requests use the WebView UA plus image/Sec-Fetch headers, with per-session throttling. The
       bundled profiles include disabled Strava yearly/weekly examples using the authenticated
       `content-a.strava.com` endpoints and `https://www.strava.com/maps/global-heatmap`.
-    - `segments`: translucent trail-segment lines with chevrons. Leave `segments_url` blank for
-      a bundled GeoJSON asset (`demo_asset`, `default_bounds`) or set an HTTP(S) GeoJSON endpoint
-      with optional `{bbox}` / `{west}` / `{south}` / `{east}` / `{north}` placeholders; optional
-      `login_url`, `cookie_domain`, `demo_asset`, `request_interval_ms` and `request_headers` share the same
-      deduplicated session mechanism as raster layers. Visual settings: `opacity` (chevrons),
-      `line_opacity`, `line_color`, `chevron_color`, `chevron_outline_color`, `spacing_px`,
-      `width_scale`, `chevron_size_scale`, `min_zoom`. Cleanup settings: `cleanup`, `dedupe`,
-      `bounds_expand_km`, `min_point_spacing_m`, `min_segment_length_m`,
-      `simplify_tolerance_m`, `sample_step_m`, `match_tolerance_m`, `overlap_threshold`.
+    - `segments`: **disabled in code** for now. The model/renderer/editor/cleaner modules remain
+      dormant for a future iteration; YAML with `kind: segments` is rejected and legacy saved
+      stacks drop the layer.
     - `route`: selected-route highlight and arrows; stack position decides whether trails draw
       above or below. Settings: `opacity`, `dimmed_opacity`, `show_arrows`, `color`,
       `width_scale`, `arrow_spacing_px`, `arrow_color`, `arrow_outline_color`, `arrow_opacity`,
@@ -61,9 +58,8 @@ Kotlin branching in the UI.
   **Access Road/Trail**, not a difficulty grade.
 - `tile-schema.json` — vector tile layers/attributes emitted by the Planetiler profile, including
   `mtb:scale`, `mtb:scale:imba`, `sac_scale`, `oneway`, water points and POIs.
-- `segments.schema.json` — trail segment GeoJSON contract (schema only; no service names).
-  Live segment endpoints are configured per layer with `segments_url` and receive the current
-  route/viewport bounds when those placeholders are present.
+- `segments.schema.json` — trail segment GeoJSON contract kept for the future segments layer
+  iteration (the layer kind is currently disabled).
 - GPX arrives via Android Open with / Share or the local picker; there is no Drive integration.
 
 Example raster layers sharing auth with a YAML anchor:
@@ -147,19 +143,22 @@ layer names are editable there too. A sign-in expired prompt on the map only app
   to the same Map view.
 - **Profile settings** (stored per profile key; edited in Map → Layer settings): custom layer stack,
   offline corridor buffer, generic POI groups, route placement/styling/preview, inline raster
-  settings (URL, auth, format, preset, opacity, zoom/tile size, offline zoom, request interval) and
-  segment settings (URL/auth, colours, zoom, cleanup/dedupe thresholds). Profile YAML owns map
-  theme/base style, hillshade/camera limits, marker/waypoint/preview colours, offline zoom ranges
-  and default buffer. Difficulty colours are always selected automatically from the map location.
+  settings (URL, auth, format, preset, opacity, zoom/tile size, offline zoom, request interval).
+  Profile YAML owns map theme/base style, remote map source URLs, hillshade/camera limits,
+  marker/waypoint/preview colours, offline zoom ranges and default buffer. The active profile YAML
+  can be edited directly in Settings (profile-level presets/map/offline/POI categories/layers) with
+  validation before saving. Difficulty colours are always selected automatically from the map location.
   A blank/unknown stored active profile key resolves to the YAML `default:` profile.
-- **Shared sign-in is automatic.** Raster and segments layers with the same normalized cookie
+- **Shared sign-in is automatic.** Raster layers with the same normalized cookie
   domain show one shared session card (`Signed in`, `Not signed in`, `Reconnect needed`). When
   signed in only **Forget session** is shown; otherwise Sign in/Reconnect is available.
 - **Tile URLs are layer settings.** Editing a layer's `tile_url` changes only that layer's tile
   source/cache key.
 
 Offline routes are saved for **all installed profiles**: the worker uses the largest configured
-profile corridor buffer and includes enabled raster sources across every profile.
+profile corridor buffer and includes enabled raster sources across every profile. Settings lists
+offline routes with Retry/Clear, Clear all, stale-data cleanup and a browse-cache limit. Routes can
+be renamed or deleted (and their offline files/pins released) from the library card menu.
 
 Style fragments live in `apps/android/core/map/src/main/assets/map_style/`: a pale Topo-style base
 plus per-profile trail layer fragments. `MapStyleComposer` compiles the active profile's YAML
@@ -176,6 +175,10 @@ Profile-level customisation example:
 map:
   base_style: map_style/base.json
   sprite: mapapp
+  base_url: "https://tiles.example.com/base/{z}/{x}/{y}.pbf"
+  terrain_url: "https://tiles.example.com/dem/{z}/{x}/{y}.png"
+  contours_url: "https://tiles.example.com/contours/{z}/{x}/{y}.png"
+  base_attribution: "© Custom tiles"
   hillshade_flat: 0.12
   hillshade_tilted: 0.46
   max_tilt: 58
@@ -193,9 +196,8 @@ poi_categories:
   - { key: cafe, title: Cafe, kinds: [cafe, bakery], icon: parking, color: "#6C4D38" }
 ```
 
-The bundled demo segments are generated from the bundled vector tiles around the Blackstrap
-Updraft Loop and intentionally include overlapping Raven DH traces plus a bidirectional Greenline
-copy so cleanup and dedupe are exercised:
+The bundled demo segments fixture is retained for the future segments-layer iteration (the layer
+kind is currently disabled):
 
 ```bash
 python3 tools/tiles/demo/make_demo_segments.py

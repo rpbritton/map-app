@@ -82,6 +82,7 @@ fun MapScreen(
     viewModel: MapViewModel,
     tileBaseUrl: String,
     glyphBaseUrl: String,
+    mapSourceRevision: String,
     locationRepository: LocationRepository,
     focusRouteId: String?,
     onFocusConsumed: () -> Unit,
@@ -168,7 +169,7 @@ fun MapScreen(
         }.orEmpty()
         if (points.size >= 2) GeoBounds.of(points) else null
     }
-    val styleJson = remember(profile.key, layers, mapping.key, tileBaseUrl, glyphBaseUrl) {
+    val styleJson = remember(profile.key, layers, mapping.key, tileBaseUrl, glyphBaseUrl, mapSourceRevision) {
         MapStyleComposer.compose(
             source = styleSource,
             profile = profile,
@@ -176,6 +177,7 @@ fun MapScreen(
             tileBaseUrl = tileBaseUrl,
             glyphBaseUrl = glyphBaseUrl,
             mapping = mapping,
+            mapSourceRevision = mapSourceRevision,
         )
     }
 
@@ -228,12 +230,6 @@ fun MapScreen(
            hasFittedOnce = true
        }
    }
-
-    // Trail segments (rendered only when a segments layer is enabled and present in the style).
-    LaunchedEffect(controller.styleGeneration, state.segments) {
-        if (!controller.isStyleReady) return@LaunchedEffect
-        controller.setSegments(MapGeoJson.segments(state.segments))
-    }
 
     // Re-apply the selected trail highlight after a style reload (e.g. sport profile switch).
     LaunchedEffect(controller.styleGeneration, state.selectedTrailGeometry, state.selectedTrailColorHex) {

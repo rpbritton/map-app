@@ -138,6 +138,54 @@ class RouteRepository(
         }
     }
 
+    /** Renames a route in the library and refreshes its cached metadata. */
+    suspend fun rename(routeId: String, name: String): Boolean = withContext(io) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return@withContext false
+        dao.rename(routeId, trimmed) > 0
+    }
+
+    /** Deletes a route and releases its GPX file, offline pins and cached offline data. */
+    suspend fun delete(routeId: String): Boolean = withContext(io) {
+        val entity = dao.get(routeId) ?: return@withContext false
+        scheduler.cancel(routeId)
+        tileStore.releaseRoute(routeId)
+        overlayRepository.deleteSegments(routeId)
+        trackCache.remove(routeId)
+        File(entity.localPath).delete()
+        dao.delete(routeId) > 0
+    }
+
+    /** Cancels and clears offline caching for every route; returns how many were cleared. */
+    suspend fun clearAllOffline(): Int = withContext(io) {
+        var cleared = 0
+        for (entity in dao.getAll()) {
+            val state = OfflineState.entries.firstOrNull { it.name == entity.offlineState } ?: OfflineState.NONE
+            if (!entity.offlineRequested && state == OfflineState.NONE) continue
+            scheduler.cancel(entity.id)
+            tileStore.releaseRoute(entity.id)
+            overlayRepository.deleteSegments(entity.id)
+            dao.setOffline(
+                id = entity.id,
+                requested = false,
+                state = OfflineState.NONE.name,
+                progress = null,
+                bytes = 0,
+                tiles = 0,
+                error = null,
+            )
+            if (entity.hintsCached) dao.setHintsCached(entity.id, false)
+            cleared++
+        }
+        cleared
+    }
+
+    /** Drops all offline caches and unpinned browse tiles (used when map data sources change). */
+    suspend fun resetMapCaches() = withContext(io) {
+        clearAllOffline()
+        tileStore.clearUnpinned()
+    }
+
     /**
      * Cleans up pins left behind by routes that are not offline (crash/process death recovery).
      * Call once at startup.

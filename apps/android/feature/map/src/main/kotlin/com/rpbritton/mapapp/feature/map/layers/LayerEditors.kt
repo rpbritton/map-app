@@ -32,7 +32,6 @@ object LayerEditors {
         TrailsLayerEditor,
         PoiLayerEditor,
         RasterLayerEditor,
-        SegmentsLayerEditor,
         RouteLayerEditor,
         ArrowsLayerEditor,
     )

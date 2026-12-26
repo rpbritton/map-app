@@ -14,6 +14,7 @@ import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -78,6 +79,7 @@ object MapStyleComposer {
         tileBaseUrl: String,
         glyphBaseUrl: String,
         mapping: DifficultyMapping,
+        mapSourceRevision: String = "",
     ): String {
         val tiles = tileBaseUrl.trimEnd('/')
         val spriteRoot = tiles.removeSuffix("/tiles")
@@ -94,6 +96,7 @@ object MapStyleComposer {
 
         val sources = LinkedHashMap<String, JsonElement>()
         for ((key, value) in base["sources"]?.jsonObject.orEmpty()) sources[key] = value
+        applyMapSources(sources, profile, mapSourceRevision)
 
         val context = LayerStyleContext(
             source = source,
@@ -157,6 +160,46 @@ object MapStyleComposer {
             put("name", "map-app ${profile.key}")
         }
         return out.toString()
+    }
+
+    /**
+     * Applies profile source attribution and a cache-busting revision query to core map sources.
+     * The revision changes when remote templates or imported MBTiles replace a core source.
+     */
+    private fun applyMapSources(
+        sources: MutableMap<String, JsonElement>,
+        profile: SportProfile,
+        revision: String,
+    ) {
+        val theme = profile.mapTheme
+        val attributions = mapOf(
+            "base" to theme.baseAttribution,
+            "terrain" to theme.terrainAttribution,
+            "contours" to theme.contoursAttribution,
+        )
+        for ((source, attribution) in attributions) {
+            val obj = sources[source] as? JsonObject ?: continue
+            var updated = obj
+            if (!attribution.isNullOrBlank()) {
+                updated = JsonObject(updated + ("attribution" to JsonPrimitive(attribution)))
+            }
+            if (revision.isNotBlank()) {
+                updated["tiles"]?.let { tilesElement ->
+                    val tiles = tilesElement as? JsonArray ?: return@let
+                    updated = JsonObject(
+                        updated + (
+                            "tiles" to JsonArray(
+                                tiles.map { tile ->
+                                    val raw = (tile as? JsonPrimitive)?.takeIf { it.isString }?.content
+                                    if (raw == null) tile else JsonPrimitive("$raw${if ('?' in raw) '&' else '?'}v=$revision")
+                                },
+                            )
+                            ),
+                    )
+                }
+            }
+            sources[source] = updated
+        }
     }
 
     private fun applyMarkerColors(templates: MutableMap<String, JsonObject>, profile: SportProfile) {

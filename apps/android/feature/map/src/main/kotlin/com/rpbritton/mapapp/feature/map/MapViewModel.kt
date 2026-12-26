@@ -19,18 +19,15 @@ import com.rpbritton.mapapp.core.model.LatLng
 import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.Route
-import com.rpbritton.mapapp.core.model.SegmentCleaner
 import com.rpbritton.mapapp.core.model.SportProfile
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TrailFeature
-import com.rpbritton.mapapp.core.model.TrailSegment
 import com.rpbritton.mapapp.core.model.TrailProfile
 import com.rpbritton.mapapp.core.model.hasEnabledExpiredAuth
 import com.rpbritton.mapapp.core.model.layer.MapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.MapLayerTypes
-import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +58,6 @@ data class MapUiState(
     val profile: SportProfile? = null,
     val layerStack: List<MapLayerInstance> = emptyList(),
     val authStates: Map<String, OverlayAuthState> = emptyMap(),
-    val segments: List<TrailSegment> = emptyList(),
 ) {
     val selectedRoute: Route? get() = routes.firstOrNull { it.id == selectedRouteId }
     val anyAuthNeedsReconnect: Boolean
@@ -133,57 +129,7 @@ class MapViewModel(
                     restoreLastRouteIfNeeded(settings, _state.value.routes)
                 }
         }
-        viewModelScope.launch {
-            val selectedRouteId = _state.map { it.selectedRouteId }.distinctUntilChanged()
-            combine(
-                routeRepository.routes,
-                settingsRepository.settings,
-                profileRepository.catalog,
-                selectedRouteId,
-            ) { routes, settings, catalog, selectedId -> SegmentsInput(routes, settings, catalog, selectedId) }
-                .collectLatest { (routes, settings, catalog, selectedId) ->
-                    val profile = catalog.profile(settings.activeProfileKey)
-                    val config = settings.layersFor(profile)
-                        .firstOrNull { it.enabled && it.config is SegmentsLayerConfig }
-                        ?.config as? SegmentsLayerConfig
-                    if (config == null) {
-                        _state.update { it.copy(segments = emptyList()) }
-                        return@collectLatest
-                    }
-                    val cached = routes.filter { it.hintsCached }.flatMap { overlayRepository.loadSegments(it.id) }
-                    val route = routes.firstOrNull { it.id == selectedId } ?: routes.firstOrNull()
-                    val fetchBounds = route?.bounds?.expandByKm(config.boundsExpandKm)
-                        ?: config.defaultBoundsGeo
-                    val live = if (fetchBounds == null) {
-                        emptyList()
-                    } else {
-                        overlayRepository.fetchSegments(
-                            bounds = fetchBounds,
-                            segmentsUrl = config.segmentsUrl,
-                            loginUrl = config.loginUrl,
-                            cookieDomain = config.cookieDomain,
-                            demoAsset = config.demoAsset,
-                            requestIntervalMs = config.requestIntervalMs,
-                            requestHeaders = config.requestHeaders,
-                        )
-                    }
-                    val cleaned = SegmentCleaner.clean(
-                        segments = cached + live,
-                        cleanup = config.cleanup,
-                        dedupe = config.dedupe,
-                        options = config.cleanupOptions,
-                    )
-                    _state.update { it.copy(segments = cleaned) }
-                }
-        }
     }
-
-    private data class SegmentsInput(
-        val routes: List<Route>,
-        val settings: AppSettings,
-        val catalog: SportProfileCatalog,
-        val selectedRouteId: String?,
-    )
 
     fun selectRoute(id: String?) {
         _state.update { state ->

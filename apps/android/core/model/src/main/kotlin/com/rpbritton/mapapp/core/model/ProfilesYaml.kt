@@ -80,6 +80,12 @@ object ProfilesYaml {
     private fun mapThemeToMap(theme: MapThemeConfig): Map<String, Any?> = linkedMapOf(
         "base_style" to theme.baseStyleAsset,
         "sprite" to theme.spriteName,
+        "base_url" to theme.baseUrl,
+        "terrain_url" to theme.terrainUrl,
+        "contours_url" to theme.contoursUrl,
+        "base_attribution" to theme.baseAttribution,
+        "terrain_attribution" to theme.terrainAttribution,
+        "contours_attribution" to theme.contoursAttribution,
         "selected_trail_opacity" to theme.selectedTrailOpacity,
         "selected_trail_width_scale" to theme.selectedTrailWidthScale,
         "waypoint_icons" to theme.waypointIconOverrides.takeIf { it.isNotEmpty() },

@@ -40,6 +40,8 @@ data class AppSettings(
     val lastRouteId: String? = null,
     val mapCamera: MapCameraState? = null,
     val lastTab: String? = null,
+    /** Maximum size of the unpinned browse tile cache in megabytes. */
+    val browseCacheLimitMb: Int = 120,
     /** One-way data migrations applied to persisted layer stacks. */
     val layerMigrationVersion: Int = 0,
 ) {
@@ -64,11 +66,12 @@ data class AppSettings(
 
     fun normalized(): AppSettings = copy(
         profileSettings = profileSettings.mapValues { (_, value) -> value.normalized() },
+        browseCacheLimitMb = browseCacheLimitMb.coerceIn(32, 2048),
         layerMigrationVersion = maxOf(layerMigrationVersion, LAYER_MIGRATION_VERSION),
     )
 
     companion object {
-        const val LAYER_MIGRATION_VERSION = 1
+        const val LAYER_MIGRATION_VERSION = 2
     }
 }
 

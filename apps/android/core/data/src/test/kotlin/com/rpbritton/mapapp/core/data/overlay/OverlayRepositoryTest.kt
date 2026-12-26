@@ -154,6 +154,31 @@ class OverlayRepositoryTest {
     }
 
     @Test
+    fun `expired raster session marks reconnect and fresh sign-in restores ready`() = runTest {
+        val server = MockWebServer().apply { start() }
+        try {
+            val tileUrl = "http://127.0.0.1:${server.port}/heatmap/{z}/{x}/{y}.png"
+            repository.updateOverlay(
+                newConfigs = listOf(sharedProvider),
+                heatmaps = listOf(RasterTileSourceSpec(sharedProvider.id, tileUrl)),
+            )
+            val sourceKey = TileCatalog.overlaySource(sharedProvider.id, tileUrl)
+            val source = repository.tileSources.forSource(sourceKey)!!
+            server.enqueue(MockResponse().setResponseCode(403))
+            assertThat(source.fetch(TileCoord(13, 1, 1))).isInstanceOf(TileFetch.AuthRequired::class.java)
+            assertThat(repository.authStates.value[sharedProvider.id]).isEqualTo(OverlayAuthState.NEEDS_RECONNECT)
+
+            repository.onSessionCaptured(sharedProvider.id)
+            assertThat(repository.authStates.value[sharedProvider.id]).isEqualTo(OverlayAuthState.READY)
+
+            repository.onSessionCleared(sharedProvider.id)
+            assertThat(repository.authStates.value[sharedProvider.id]).isEqualTo(OverlayAuthState.UNCONFIGURED)
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun `bundled demo url scheme serves generated heatmap tile assets`() = runTest {
         val tileUrl = "demo://heatmap/yearly/{z}/{x}/{y}.png"
         repository.updateOverlay(

@@ -19,6 +19,8 @@ import com.rpbritton.mapapp.core.data.tiles.AppTileUpstream
 import com.rpbritton.mapapp.core.data.tiles.AssetGlyphSource
 import com.rpbritton.mapapp.core.data.tiles.AssetSpriteSource
 import com.rpbritton.mapapp.core.data.tiles.DemoMbtilesUpstream
+import com.rpbritton.mapapp.core.data.tiles.MapSourceRepository
+import com.rpbritton.mapapp.core.data.tiles.MapSourceResolver
 import com.rpbritton.mapapp.core.data.tiles.MbtilesElevationSource
 import com.rpbritton.mapapp.core.data.tiles.SqliteTileStore
 import com.rpbritton.mapapp.core.data.tiles.TileHttpServer
@@ -29,14 +31,16 @@ import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.rasterPresetFor
-import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
@@ -72,8 +76,14 @@ class DataGraph(context: Context) {
     private val routeDao = database.routeDao()
     val tileStore: TileStore = SqliteTileStore(appContext)
 
+    val mapSourceRepository = MapSourceRepository(appContext)
+    private val mapSourceResolver = MapSourceResolver(mapSourceRepository, httpClient)
+    private val _mapSourceRevision = MutableStateFlow(mapSourceResolver.revision)
+    val mapSourceRevision: StateFlow<String> = _mapSourceRevision.asStateFlow()
+    private var lastMapSourceRevision: String? = null
+
     private val demoUpstream = DemoMbtilesUpstream(appContext, demoDir)
-    private val tileUpstream = AppTileUpstream(demoUpstream, overlayRepository.tileSources)
+    private val tileUpstream = AppTileUpstream(demoUpstream, mapSourceResolver, overlayRepository.tileSources)
     private val glyphSource = AssetGlyphSource(appContext)
     private val spriteSource = AssetSpriteSource(appContext)
 
@@ -100,6 +110,7 @@ class DataGraph(context: Context) {
     )
 
     private val seeder = DemoSeeder(appContext, routeDao, gpxDir)
+    suspend fun importSampleRoutes(): Int = seeder.seedIfNeeded()
     val trailProfileProvider = TrailProfileProvider(MbtilesElevationSource(tileUpstream))
 
     val workerFactory = OfflineWorkerFactory(
@@ -128,25 +139,34 @@ class DataGraph(context: Context) {
 
     fun init() {
         appScope.launch {
-            combine(settingsRepository.settings, profileRepository.catalog) { settings, catalog ->
-                settings to catalog
-            }.collect { (settings, catalog) ->
-                // YAML has no provider objects: each heatmap/segments layer carries its own inline
-                // auth fields. Deduplicate equal cookie domains into one internal auth session so
+            combine(
+                settingsRepository.settings,
+                profileRepository.catalog,
+                mapSourceRepository.imported,
+            ) { settings, catalog, imported -> Triple(settings, catalog, imported) }
+                .collect { (settings, catalog, imported) ->
+                val activeProfile = catalog.profile(settings.activeProfileKey)
+                mapSourceResolver.update(activeProfile.mapTheme, imported)
+                val revision = mapSourceResolver.revision
+                val previousRevision = lastMapSourceRevision
+                if (previousRevision != null && previousRevision != revision) {
+                    runCatching { routeRepository.resetMapCaches() }
+                        .onFailure { android.util.Log.w(TAG, "Map source cache reset failed", it) }
+                }
+                lastMapSourceRevision = revision
+                _mapSourceRevision.value = revision
+                // YAML has no provider objects: each raster layer carries its own inline auth
+                // fields. Deduplicate equal cookie domains into one internal auth session so
                 // every layer sharing a domain uses one WebView sign-in and auth state.
                 val providers = LinkedHashMap<String, OverlayProviderConfig>()
                 val rasters = LinkedHashMap<String, RasterTileSourceSpec>()
                 for (profile in catalog.profiles) {
                     for (layer in settings.layersFor(profile)) {
-                        val auth = when (val config = layer.config) {
-                            is RasterLayerConfig -> if (config.tileUrl.isBlank()) null else LayerAuth(
-                                config.loginUrl, config.cookieDomain, config.requestIntervalMs, config.requestHeaders,
-                            )
-                            is SegmentsLayerConfig -> if (config.segmentsUrl.isNullOrBlank()) null else LayerAuth(
-                                config.loginUrl, config.cookieDomain, config.requestIntervalMs, config.requestHeaders,
-                            )
-                            else -> null
-                        } ?: continue
+                        val config = layer.config as? RasterLayerConfig ?: continue
+                        if (config.tileUrl.isBlank()) continue
+                        val auth = LayerAuth(
+                            config.loginUrl, config.cookieDomain, config.requestIntervalMs, config.requestHeaders,
+                        )
                         val providerId = heatmapAuthProviderId(auth.loginUrl, auth.cookieDomain)
                         val domain = normalizedCookieDomain(auth.loginUrl, auth.cookieDomain)
                         if (providerId != null && domain != null) {
@@ -180,9 +200,9 @@ class DataGraph(context: Context) {
             runCatching { demoUpstream.prepare() }
                 .onFailure { android.util.Log.w(TAG, "Demo tiles unavailable", it) }
             runCatching {
-                seeder.seedIfNeeded()
                 routeRepository.reconcile()
-                tileStore.evictUnpinned(BROWSE_CACHE_LIMIT_BYTES)
+                val limitMb = settingsRepository.settings.first().browseCacheLimitMb
+                tileStore.evictUnpinned(limitMb * 1024L * 1024L)
             }.onFailure { android.util.Log.w(TAG, "Startup maintenance failed", it) }
         }
     }
@@ -204,6 +224,5 @@ class DataGraph(context: Context) {
 
     companion object {
         private const val TAG = "map-app"
-        private const val BROWSE_CACHE_LIMIT_BYTES = 120L * 1024 * 1024
     }
 }

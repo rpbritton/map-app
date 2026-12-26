@@ -52,6 +52,8 @@ class SettingsRepository(context: Context) {
 
     suspend fun setLastTab(tab: String) = mutate { it.copy(lastTab = tab) }
 
+    suspend fun setBrowseCacheLimitMb(mb: Int) = mutate { it.copy(browseCacheLimitMb = mb) }
+
     private suspend fun mutate(transform: (AppSettings) -> AppSettings): Unit {
         store.edit { prefs ->
             val next = transform(decode(prefs)).normalized()
@@ -125,20 +127,13 @@ class SettingsRepository(context: Context) {
             if (usesLegacyRaster) {
                 return@mapValues profileSettings.copy(layerStack = null)
             }
-            val migrated = stack.map { layer ->
+            val active = stack.filterNot { layer ->
+                val config = layer.config
+                config is SegmentsLayerConfig ||
+                    (config is ArrowsLayerConfig && config.source != ArrowsLayerConfig.SOURCE_OSM_ONEWAY)
+            }
+            val migrated = active.map { layer ->
                 when (val config = layer.config) {
-                    is ArrowsLayerConfig -> if (config.source != ArrowsLayerConfig.SOURCE_OSM_ONEWAY) {
-                        layer.copy(
-                            id = if (layer.id == "trail-hints") "segments" else layer.id,
-                            title = if (layer.title == "Trail hints") "Segments" else layer.title,
-                            config = SegmentsLayerConfig(
-                                opacity = config.opacity,
-                                spacingPx = config.spacingPx ?: 65,
-                            ),
-                        )
-                    } else {
-                        layer
-                    }
                     is RasterLayerConfig -> if (config.tileUrl.contains("/weeklyheat/") && config.colorPreset != "weekly") {
                         layer.copy(
                             config = config.copy(

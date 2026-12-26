@@ -19,6 +19,10 @@ weekly heatmaps) are configured entirely in `profiles.yaml` or Map → Layer set
 | --- | --- | --- |
 | ![Color picker](docs/screenshots/37-color-picker.png) | ![Login](docs/screenshots/38-login-fullscreen.png) | ![Return](docs/screenshots/39-login-returns-layers.png) |
 
+| Production settings | Route actions menu | Profile YAML editor |
+| --- | --- | --- |
+| ![Settings](docs/screenshots/41-settings-production.png) | ![Route menu](docs/screenshots/42-route-actions-menu.png) | ![YAML editor](docs/screenshots/43-profile-yaml-editor.png) |
+
 Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offline, legends).
 
 ## Highlights
@@ -44,7 +48,7 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   distinct URLs never collide. Bundled profiles define disabled **Strava yearly** and **Strava
   weekly** raster layers (`sport_MountainBikeRide`, `sport_Hike`, `sport_GravelRide`) using the
   authenticated `content-a.strava.com` endpoints and `https://www.strava.com/maps/global-heatmap`.
-- **Auth without special cases.** Raster and segment layers sharing a normalized cookie domain
+- **Auth without special cases.** Raster layers sharing a normalized cookie domain
   automatically share one WebView session and auth status. The WebView is full-screen (bottom
   navigation hidden), supports reload, merges cookies from the configured URL/domain/current page,
   and returns to the layer settings sheet after Done/Cancel. Signed-in cards show only **Forget
@@ -56,31 +60,35 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   (`#RRGGBB`, HSV/hex picker) plus optional labels. Layer title is the group label; add multiple
   POI layers for different groups. Bundled profiles use `water-sources`; custom categories can
   map any tile `kind` values without Kotlin changes.
-- **Segments, trail, route and arrows layers.** `segments` renders translucent gray lines with
-  chevrons, cleans jitter/short fragments and deduplicates overlapping/opposite traces
-  (bidirectional ones get a two-way chevron); configurable line/chevron colours, zoom, width,
-  spacing and cleanup thresholds; optional live GeoJSON endpoint with bbox placeholders and shared
-  auth. `route` places the selected route highlight in the stack with configurable colour, opacity,
-  width, arrows and preview casing. `trails` draws OSM MTB/hiking/gravel grades with automatic
-  regional difficulty mapping (no manual local selector). `arrows` configures vector layer,
-  attribute, colours, spacing, opacity and size.
-- **Profile map/offline theme.** Profile YAML owns `map:` (base style asset, sprite, hillshade and
-  tilt limits, selected-trail highlight, marker/trail/waypoint/preview colours, waypoint icon
+- **Trail, route and arrows layers.** `route` places the selected route highlight in the stack
+  with configurable colour, opacity, width, arrows and preview casing. `trails` draws OSM
+  MTB/hiking/gravel grades with automatic regional difficulty mapping (no manual local selector).
+  `arrows` configures vector layer, attribute, colours, spacing, opacity and size. The `segments`
+  layer kind is currently disabled in code (its model/renderer/editor modules are kept for a later
+  iteration); YAML with `kind: segments` is rejected and legacy saved stacks drop it.
+- **Profile map/offline theme.** Profile YAML owns `map:` (base style asset, sprite, remote
+  `base_url` / `terrain_url` / `contours_url` XYZ templates and attributions, hillshade and tilt
+  limits, selected-trail highlight, marker/trail/waypoint/preview colours, waypoint icon
   overrides) and `offline:` (buffer range/default, per-source zoom ranges and size estimates).
-  Profile defaults drive fresh installs when no active profile key is stored.
+  User-imported region MBTiles for base/DEM/contours are managed under Settings → Map data and
+  override the bundled sample; changing map data revises style URLs and resets stale offline
+  caches. Settings → **Edit active profile YAML** edits profile presets, map/offline blocks, POI
+  categories and layers with validation before saving. Profile defaults drive fresh installs when
+  no active profile key is stored.
 - **Map state persists.** The selected route, map camera (target/zoom/bearing/tilt) and last tab
   are saved; relaunching returns to the same Map view (or tab). The map view falls back to fitting
   the selected route when no camera was saved.
-- **Offline corridors.** Toggle a route offline to cache base, terrain, contours, segments and
-  every enabled raster source across all profiles using the largest profile buffer and configured
-  core/overlay zoom ranges. One
-  SQLite tile store is shared with ref-counted pins and LRU browse-cache cleanup.
+- **Offline corridors.** Toggle a route offline to cache base, terrain, contours and every enabled
+  raster source across all profiles using the largest profile buffer and configured core/overlay
+  zoom ranges. One SQLite tile store is shared with ref-counted pins and LRU browse-cache cleanup.
+  Settings shows offline routes with retry/cancel/clear, a **Clear all** action, stale-data cleanup
+  and a 64/128/256 MB browse-cache limit.
 - **One profiles file.** Settings is concise and global: `profiles.yaml` shows counts/active
-  profile with **Import profiles.yaml** / **Export**, imported profiles are listed with delete,
-  plus tile storage stats and about info. Built-ins live in the bundled `profiles.yaml`; custom
-  profiles, built-in title overrides and removals are stored together in one app-private
-  `profiles.yaml`, never separate files. Profiles can also be added, renamed or removed at the
-  bottom of Map → Layer settings.
+  profile with **Import profiles.yaml** / **Export** / **Edit active profile YAML**, imported
+  profiles are listed with delete, plus map data, tile storage stats, sample-route import and
+  about info. Built-ins live in the bundled `profiles.yaml`; custom profiles, built-in overrides
+  and removals are stored together in one app-private `profiles.yaml`, never separate files.
+  Profiles can also be added, renamed or removed at the bottom of Map → Layer settings.
 - **Trails, routes, GPX waypoints and elevation.** Trail tap stitches OSM ways and samples the
   bundled DEM; route cards show distance/ascent with a scrubbable/zoomable elevation profile;
   waypoints render as small symbol-only pins; selected trails get a translucent rating-colour
@@ -94,9 +102,9 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
 1. Save/export a `.gpx` on device or open it via **Open with → map-app**.
 2. The GPX is copied to app storage immediately, deduplicated by SHA-256, and opened focused on
    the map with the amber route highlight.
-3. Scrub the elevation profile on the map card; toggle offline on the route's library card.
-4. **Share GPX** opens `ACTION_SEND` with the local file via FileProvider.
-5. Relaunching the app restores the last tab, route and camera.
+3. Scrub the elevation profile on the map card; toggle offline on the route's library card. The
+   route menu supports **Share GPX**, **Rename** and **Delete** (deleting releases its pins/file).
+4. Relaunching the app restores the last tab, route and camera.
 
 ## Architecture
 
@@ -121,26 +129,34 @@ endpoints without touching the map or repository code.
 
 ## Sample data
 
-The bundled offline sample covers **Blackstrap Hill / Falmouth and East Windham, Maine** plus
+Sample routes are **not installed automatically**; import them explicitly from Settings → Sample
+data. The bundled offline sample covers **Blackstrap Hill / Falmouth and East Windham, Maine** plus
 **Highland Mountain Bike Park, Northfield, New Hampshire**:
 
 - `assets/demo/tiles/vector.mbtiles` — OSM vector trails/roads/water/POIs with difficulty tags.
 - `assets/demo/tiles/dem.mbtiles` and `contours.mbtiles` — Terrarium DEM and contour tiles.
 - Bundled GPX routes (`Blackstrap Updraft Loop`, `Greenline Flow`, `Happy Cats Ridge`,
   `Highland Park Loop`) with sample waypoints.
-- `assets/demo/segments.geojson` — raw Updraft-area segments including six overlapping Raven DH
-  traces and a bidirectional Greenline copy (cleaned/deduped to 5 trails at runtime).
+- `assets/demo/segments.geojson` — dormant segment fixture kept for a future segments-layer
+  iteration (the layer kind is disabled).
 - `tools/tiles/demo/{blackstrap,highland}-difficulty.tsv` enrich the sample builds with curated
   difficulty ratings (Highland verified against official maps: ODB/ODC/Maiden Voyage/Faux Pine
   double black, etc.). Demo overrides replace both STS and IMBA values.
 
 ## Verification
 
-Run: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew testDebugUnitTest :app:assembleDebug`
+Run: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew testDebugUnitTest :app:assembleDebug :app:assembleRelease`
 
-- Unit tests cover model/map/data: profile parsing/anchor sharing, generic raster URL-derived cache
-  keys, POI icon/colour metadata, segments cleanup/dedupe, live segments/auth headers, style
-  composition, offline planning, settings persistence (layers, last route, camera, tab).
+CI runs the same checks in `.github/workflows/android.yml`. Release builds enable R8/resource
+shrinking and use `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`)
+or `MAPAPP_STORE_FILE` / `MAPAPP_STORE_PASSWORD` / `MAPAPP_KEY_ALIAS` / `MAPAPP_KEY_PASSWORD` when
+present; otherwise they produce an unsigned release APK.
+
+- Unit tests cover model/map/data: profile parsing/anchors, profile YAML replacement, map source
+  resolution/revision and imported data, generic raster URL-derived cache keys, POI colours,
+  segments cleanup/auth behavior for the dormant code, style composition, offline planning,
+  route rename/delete/cache reset, and settings persistence.
+- Instrumented Compose smoke test: `apps/android/app/src/androidTest/.../AppSmokeTest.kt`.
 - Emulator (API 35, SwiftShader):
   - Relaunch restored the Map tab, `Blackstrap Updraft Loop` route and saved camera.
   - Layer rows show a switch only; tapping expands; hold-drag moved `Topo map` from
@@ -154,10 +170,10 @@ Run: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew testDebugUnitTest :
 
 ## Limitations
 
-- Bundled vector tiles cover the sample regions only; a full region pipeline or hosted vector
-  endpoint is a deployment step.
+- Bundled vector tiles cover the sample regions only; use Settings → Map data to import region
+  MBTiles or set profile `map.base_url` / `terrain_url` / `contours_url` for remote endpoints.
 - Strava heatmap access is an unofficial personal integration and can change; cached tiles are for
   personal offline use only, not redistribution. Public low-res Strava tiles stop at z11;
   authenticated tiles use z11–15 and are overzoomed above z15.
-- Live segment endpoints and authenticated overlay tiles require provider availability/sign-in.
+- The segments layer kind is disabled pending a later design pass.
 - 3D view is two-finger tilt plus stronger hillshade; MapLibre Native Android has no DEM mesh.

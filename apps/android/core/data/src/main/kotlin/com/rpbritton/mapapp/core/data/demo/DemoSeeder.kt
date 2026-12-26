@@ -22,9 +22,11 @@ class DemoSeeder(
 ) {
     private val assets = context.applicationContext.assets
 
-    suspend fun seedIfNeeded() = withContext(Dispatchers.IO) {
+    /** Explicitly imports any bundled sample routes not already present; returns how many were added. */
+    suspend fun seedIfNeeded(): Int = withContext(Dispatchers.IO) {
         gpxDir.mkdirs()
         val baseTime = System.currentTimeMillis()
+        var added = 0
         SEEDED_ROUTE_IDS.forEachIndexed { index, id ->
             if (dao.get(id) != null) return@forEachIndexed
             val bytes = runCatching { assets.open("demo/gpx/$id.gpx").use { it.readBytes() } }.getOrNull()
@@ -33,20 +35,22 @@ class DemoSeeder(
             val file = File(gpxDir, "$id.gpx")
             if (!file.exists()) file.writeBytes(bytes)
             val name = parsed.track.name?.takeIf { it.isNotBlank() } ?: id
-            dao.insertIgnore(
-                RouteMapper.entity(
-                    id = id,
-                    name = name,
-                    description = parsed.track.description,
-                    source = RouteSourceKind.SAMPLE,
-                    localPath = file.path,
-                    bounds = parsed.bounds,
-                    stats = parsed.stats,
-                    profile = parsed.elevationProfile,
-                    createdAtEpochMs = baseTime - index * 60_000L,
-                ),
-            )
+            if (dao.insertIgnore(
+                    RouteMapper.entity(
+                        id = id,
+                        name = name,
+                        description = parsed.track.description,
+                        source = RouteSourceKind.SAMPLE,
+                        localPath = file.path,
+                        bounds = parsed.bounds,
+                        stats = parsed.stats,
+                        profile = parsed.elevationProfile,
+                        createdAtEpochMs = baseTime - index * 60_000L,
+                    ),
+                ) != -1L
+            ) added++
         }
+        added
     }
 
     private companion object {

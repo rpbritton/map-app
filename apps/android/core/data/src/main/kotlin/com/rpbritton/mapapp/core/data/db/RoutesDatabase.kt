@@ -109,6 +109,11 @@ interface RouteDao {
     @Query("UPDATE routes SET hintsCached = :cached WHERE id = :id AND offlineRequested = 1")
     suspend fun setHintsCachedIfRequested(id: String, cached: Boolean)
 
+    @Query("UPDATE routes SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String): Int
+
+    @Query("DELETE FROM routes WHERE id = :id")
+    suspend fun delete(id: String): Int
 }
 
 @Database(entities = [RouteEntity::class], version = 2, exportSchema = false)

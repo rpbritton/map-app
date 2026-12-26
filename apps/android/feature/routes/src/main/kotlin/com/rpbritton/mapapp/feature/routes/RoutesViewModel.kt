@@ -113,6 +113,29 @@ class RoutesViewModel(
         }
     }
 
+    fun renameRoute(route: Route, name: String) {
+        viewModelScope.launch {
+            if (routeRepository.rename(route.id, name)) {
+                _events.send(RoutesEvent.Message("Renamed to ${name.trim()}"))
+            } else {
+                _events.send(RoutesEvent.Message("Could not rename route"))
+            }
+        }
+    }
+
+    fun deleteRoute(route: Route) {
+        viewModelScope.launch {
+            if (!routeRepository.delete(route.id)) {
+                _events.send(RoutesEvent.Message("Could not delete route"))
+                return@launch
+            }
+            if (_state.value.settings.lastRouteId == route.id) {
+                settingsRepository.setLastRouteId(null)
+            }
+            _events.send(RoutesEvent.Message("Deleted ${route.name}"))
+        }
+    }
+
     fun shareRoute(route: Route) {
         viewModelScope.launch {
             val file = routeRepository.gpxFile(route.id)

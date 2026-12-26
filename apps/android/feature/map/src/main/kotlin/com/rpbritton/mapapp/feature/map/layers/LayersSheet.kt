@@ -143,7 +143,7 @@ internal fun LayersSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            for (kind in MapLayerKind.entries) {
+            for (kind in MapLayerTypes.all.map { it.kind }) {
                 FilterChip(
                     selected = false,
                     onClick = { onAddLayer(kind) },

@@ -73,7 +73,7 @@ profiles:
     title: Mountain bike
     tagline: Trail difficulty, flow & water
     icon: bike
-    map_hint: "Trails are coloured by STS (mtb:scale) and IMBA grades, falling back to SAC hiking grades where MTB tags are missing; water sources and flow hints are highlighted."
+    map_hint: "Trails are coloured by STS (mtb:scale) and IMBA grades, falling back to SAC hiking grades where MTB tags are missing; water sources are highlighted."
 
     layers:
       - id: topo
@@ -122,18 +122,6 @@ profiles:
         settings:
           style_asset: map_style/profile_mtb.json
           show_labels: true
-
-      - id: segments
-        kind: segments
-        title: Segments
-        enabled: true
-        settings:
-          source: demo
-          opacity: 0.62
-          spacing_px: 65
-          default_bounds: [-70.38, 43.70, -70.24, 43.81]
-          cleanup: true
-          dedupe: true
 
       - id: osm-direction-arrows
         kind: arrows
@@ -238,18 +226,6 @@ profiles:
           style_asset: map_style/profile_hiking.json
           show_labels: true
 
-      - id: segments
-        kind: segments
-        title: Segments
-        enabled: true
-        settings:
-          source: demo
-          opacity: 0.62
-          spacing_px: 65
-          default_bounds: [-70.38, 43.70, -70.24, 43.81]
-          cleanup: true
-          dedupe: true
-
       - id: osm-direction-arrows
         kind: arrows
         title: OSM one-way arrows
@@ -335,18 +311,6 @@ profiles:
         settings:
           style_asset: map_style/profile_gravel.json
           show_labels: true
-
-      - id: segments
-        kind: segments
-        title: Segments
-        enabled: true
-        settings:
-          source: demo
-          opacity: 0.62
-          spacing_px: 65
-          default_bounds: [-70.38, 43.70, -70.24, 43.81]
-          cleanup: true
-          dedupe: true
 
       - id: osm-direction-arrows
         kind: arrows

@@ -76,6 +76,24 @@ class ProfileRepository(
         }
     }
 
+    /** Replaces one visible profile from YAML (built-ins become user overrides) and reloads. */
+    suspend fun replaceProfileYaml(key: String, yaml: String): Result<SportProfile> = withContext(io) {
+        runCatching {
+            require(yaml.isNotBlank()) { "YAML is empty" }
+            val parsed = SportProfileCatalog.parseYaml(yaml, difficultyMappingsYaml).profiles
+            require(parsed.size == 1) { "Edit one profile at a time" }
+            val profile = parsed.single()
+            require(profile.key == key) { "Profile key must remain '$key'" }
+            val doc = loadUserDocument()
+            val nextProfiles = doc.profiles.filterNot { it.key == key } + profile
+            val nextHidden = doc.hiddenKeys - key
+            combinedCatalog(nextProfiles, nextHidden)
+            writeDocument(nextProfiles, nextHidden)
+            reload()
+            profile
+        }
+    }
+
     /** Adds a custom profile copied from [baseKey] (or the current default) and makes it active. */
     suspend fun createProfile(title: String, baseKey: String? = null): Result<SportProfile> = withContext(io) {
         runCatching {

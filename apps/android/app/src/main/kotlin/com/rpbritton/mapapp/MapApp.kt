@@ -60,8 +60,10 @@ import com.rpbritton.mapapp.feature.routes.RoutesScreen
 import com.rpbritton.mapapp.feature.routes.RoutesViewModel
 import com.rpbritton.mapapp.feature.settings.SettingsScreen
 import com.rpbritton.mapapp.feature.settings.SettingsViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private object Destinations {
     const val ROUTES = "routes"
@@ -86,6 +88,7 @@ fun MapApp(container: DataGraph) {
     val showBottomBar = topTabs.any { it.route == currentRoute } && !authOverlay
     val mapFocus by container.mapFocus.collectAsStateWithLifecycle()
     val pendingRouteOpen by container.pendingRouteOpen.collectAsStateWithLifecycle()
+    val mapSourceRevision by container.mapSourceRevision.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var navRestored by rememberSaveable { mutableStateOf(false) }
@@ -99,14 +102,17 @@ fun MapApp(container: DataGraph) {
             navRestored = true
             val lastTab = runCatching { container.settingsRepository.settings.first().lastTab }.getOrNull()
             if (lastTab != null && topTabs.any { it.route == lastTab } && lastTab != Destinations.ROUTES) {
-                navController.navigateTopLevel(lastTab)
+                // Wait for NavHost to install its graph before navigating from restored state.
+                navController.currentBackStackEntryFlow.first()
+                withContext(Dispatchers.Main.immediate) { navController.navigateTopLevel(lastTab) }
             }
         }
     }
 
     LaunchedEffect(pendingRouteOpen) {
         if (pendingRouteOpen != null) {
-            navigateTopLevel(Destinations.MAP)
+            navController.currentBackStackEntryFlow.first()
+            withContext(Dispatchers.Main.immediate) { navigateTopLevel(Destinations.MAP) }
             container.pendingRouteOpen.value = null
         }
     }
@@ -144,6 +150,7 @@ fun MapApp(container: DataGraph) {
                         viewModel = viewModel,
                         tileBaseUrl = container.tileBaseUrl,
                         glyphBaseUrl = container.glyphBaseUrl,
+                        mapSourceRevision = mapSourceRevision,
                         onOpenRoute = { routeId ->
                             container.mapFocus.value = routeId
                             navigateTopLevel(Destinations.MAP)
@@ -167,6 +174,7 @@ fun MapApp(container: DataGraph) {
                     viewModel = viewModel,
                     tileBaseUrl = container.tileBaseUrl,
                     glyphBaseUrl = container.glyphBaseUrl,
+                    mapSourceRevision = mapSourceRevision,
                     locationRepository = container.locationRepository,
                     focusRouteId = mapFocus,
                     onFocusConsumed = { container.mapFocus.value = null },
@@ -180,6 +188,9 @@ fun MapApp(container: DataGraph) {
                         container.settingsRepository,
                         container.profileRepository,
                         container.tileStore,
+                        container.routeRepository,
+                        container::importSampleRoutes,
+                        container.mapSourceRepository,
                     ),
                 )
                 Box(Modifier.fillMaxSize().padding(padding)) {

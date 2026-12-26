@@ -30,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,7 @@ fun OfflineToggleRow(
     route: Route,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
 ) {
     val active = route.offlineState == OfflineState.READY ||
         route.offlineState == OfflineState.QUEUED ||
@@ -82,6 +84,9 @@ fun OfflineToggleRow(
                 modifier = Modifier.weight(1f, fill = false),
             ) { _ ->
                 OfflineStatusChip(route)
+            }
+            if (route.offlineState == OfflineState.FAILED && onRetry != null) {
+                TextButton(onClick = onRetry) { Text("Retry") }
             }
             Spacer(Modifier.weight(1f))
             Switch(

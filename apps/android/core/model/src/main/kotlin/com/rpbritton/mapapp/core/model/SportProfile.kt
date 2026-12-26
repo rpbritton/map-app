@@ -225,6 +225,12 @@ class SportProfileCatalog(
         private fun parseMapTheme(map: YamlMap): MapThemeConfig = MapThemeConfig(
             baseStyleAsset = map.optStr("base_style") ?: "map_style/base.json",
             spriteName = map.optStr("sprite") ?: "mapapp",
+            baseUrl = map.optStr("base_url")?.takeIf { it.isNotBlank() },
+            terrainUrl = map.optStr("terrain_url")?.takeIf { it.isNotBlank() },
+            contoursUrl = map.optStr("contours_url")?.takeIf { it.isNotBlank() },
+            baseAttribution = map.optStr("base_attribution")?.takeIf { it.isNotBlank() },
+            terrainAttribution = map.optStr("terrain_attribution")?.takeIf { it.isNotBlank() },
+            contoursAttribution = map.optStr("contours_attribution")?.takeIf { it.isNotBlank() },
             selectedTrailOpacity = (map.optNumber("selected_trail_opacity") ?: 0.38).toDouble(),
             selectedTrailWidthScale = (map.optNumber("selected_trail_width_scale") ?: 1.0).toDouble(),
             waypointIconOverrides = map.optMap("waypoint_icons").raw.mapValues { (_, value) -> value?.toString()?.trim().orEmpty() }
@@ -419,6 +425,14 @@ class SportProfileCatalog(
             val theme = profile.mapTheme
             require(theme.baseStyleAsset.isNotBlank()) { "Profile '${profile.key}' map.base_style must not be blank" }
             require(theme.spriteName.isNotBlank()) { "Profile '${profile.key}' map.sprite must not be blank" }
+            listOf("base_url" to theme.baseUrl, "terrain_url" to theme.terrainUrl, "contours_url" to theme.contoursUrl)
+                .forEach { (name, url) ->
+                    if (url != null) {
+                        require(isValidTileUrlTemplate(url)) {
+                            "Profile '${profile.key}' map.$name must be an http(s) XYZ template with {z}, {x} and {y}"
+                        }
+                    }
+                }
             require(theme.selectedTrailOpacity in 0.0..1.0) {
                 "Profile '${profile.key}' map.selected_trail_opacity must be 0..1"
             }

@@ -38,10 +38,10 @@ class SportProfileCatalogTest {
         val mtb = catalog.profile("mtb")
         assertThat(mtb.layers.map { it.id }).containsExactly(
             "topo", "strava-yearly", "strava-weekly", "route", "trails",
-            "segments", "osm-direction-arrows", "water-sources",
+            "osm-direction-arrows", "water-sources",
         ).inOrder()
         assertThat(mtb.layers.map { it.kindKey }).containsExactly(
-            "topo", "raster", "raster", "route", "trails", "segments", "arrows", "pois",
+            "topo", "raster", "raster", "route", "trails", "arrows", "pois",
         ).inOrder()
         assertThat(mtb.layers.first { it.id == "route" }.config).isEqualTo(
             RouteLayerConfig(opacity = 0.82, showArrows = true),
@@ -55,16 +55,6 @@ class SportProfileCatalogTest {
                 icon = "water",
                 color = "#0F7FA8",
                 showLabels = true,
-            ),
-        )
-        assertThat(mtb.layers.first { it.id == "segments" }.config).isEqualTo(
-            SegmentsLayerConfig(
-                source = SegmentsLayerConfig.SOURCE_DEMO,
-                opacity = 0.62,
-                spacingPx = 65,
-                cleanup = true,
-                dedupe = true,
-                defaultBounds = listOf(-70.38, 43.70, -70.24, 43.81),
             ),
         )
         val yearly = mtb.layers.first { it.id == "strava-yearly" }.config as RasterLayerConfig
@@ -121,12 +111,9 @@ class SportProfileCatalogTest {
                             assertThat(profile.rasterPresets.any { it.key == key }).isTrue()
                         }
                     }
-                    is SegmentsLayerConfig -> {
-                        assertThat(config.opacity).isIn(com.google.common.collect.Range.closed(0.0, 1.0))
-                        config.spacingPx?.let { assertThat(it).isGreaterThan(0) }
-                    }
                     is ArrowsLayerConfig -> assertThat(config.opacity).isIn(com.google.common.collect.Range.closed(0.0, 1.0))
                     is RouteLayerConfig -> assertThat(config.opacity).isIn(com.google.common.collect.Range.closed(0.0, 1.0))
+                    is SegmentsLayerConfig -> Unit
                     is PoiLayerConfig -> {
                         assertThat(config.categories).isNotEmpty()
                         val categoryKeys = profile.poiCategories.map { it.key }
@@ -328,32 +315,20 @@ mappings: []
     }
 
     @Test
-    fun `segments layer supports a live endpoint with shared auth fields`() {
+    fun `segments layer kind is disabled in code`() {
+        assertThat(com.rpbritton.mapapp.core.model.layer.MapLayerTypes.all.map { it.kind })
+            .doesNotContain(MapLayerKind.SEGMENTS)
         val yaml = """
             key: a
             title: A
             layers:
               - id: segments
                 kind: segments
-                enabled: true
-                settings:
-                  segments_url: "https://example.com/segments.geojson?bbox={bbox}"
-                  login_url: "https://example.com/login"
-                  cookie_domain: example.com
-                  cleanup: true
-                  dedupe: false
             legends: []
         """.trimIndent()
-        val profile = SportProfileCatalog.parseYaml(yaml).profiles.single()
-        val config = profile.layers.single().config as SegmentsLayerConfig
-        assertThat(config.segmentsUrl).isEqualTo("https://example.com/segments.geojson?bbox={bbox}")
-        assertThat(config.loginUrl).isEqualTo("https://example.com/login")
-        assertThat(config.cookieDomain).isEqualTo("example.com")
-        assertThat(config.usesLiveSource).isTrue()
-        assertThat(config.dedupe).isFalse()
-
-        val invalid = yaml.replace("https://example.com/segments.geojson?bbox={bbox}", "ftp://example.com/segments.geojson")
-        assertThat(runCatching { SportProfileCatalog.parseYaml(invalid) }.isFailure).isTrue()
+        val error = runCatching { SportProfileCatalog.parseYaml(yaml) }.exceptionOrNull()
+        assertThat(error).isNotNull()
+        assertThat(error).hasMessageThat().contains("disabled")
     }
 
     @Test
@@ -414,20 +389,6 @@ mappings: []
                   arrow_outline_color: "#334455"
                   casing_width: 10
                   preview_width: 6
-              - id: segments
-                kind: segments
-                settings:
-                  source: custom
-                  line_color: "#445566"
-                  chevron_color: "#556677"
-                  chevron_outline_color: "#667788"
-                  line_opacity: 0.3
-                  min_zoom: 9
-                  demo_asset: demo/other.geojson
-                  default_bounds: [-1, -2, 3, 4]
-                  match_tolerance_m: 25
-                  overlap_threshold: 0.7
-                  min_segment_length_m: 20
               - id: arrows
                 kind: arrows
                 settings:
@@ -462,14 +423,6 @@ mappings: []
         assertThat(route.widthScale).isEqualTo(1.5)
         assertThat(route.arrowSpacingPx).isEqualTo(90)
         assertThat(route.casingWidth).isEqualTo(10.0)
-
-        val segments = profile.layers.first { it.id == "segments" }.config as SegmentsLayerConfig
-        assertThat(segments.source).isEqualTo("custom")
-        assertThat(segments.lineColor).isEqualTo("#445566")
-        assertThat(segments.minZoom).isEqualTo(9)
-        assertThat(segments.demoAsset).isEqualTo("demo/other.geojson")
-        assertThat(segments.defaultBoundsGeo?.south).isEqualTo(-2.0)
-        assertThat(segments.matchToleranceMeters).isEqualTo(25.0)
 
         val arrows = profile.layers.first { it.id == "arrows" }.config as ArrowsLayerConfig
         assertThat(arrows.vectorLayer).isEqualTo("custom")

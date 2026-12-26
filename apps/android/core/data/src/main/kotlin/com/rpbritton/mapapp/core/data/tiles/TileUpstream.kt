@@ -121,13 +121,16 @@ class DemoMbtilesUpstream(
     }
 }
 
-/** Routes tile requests to the demo archives or the configured heatmap overlay sources. */
+/** Routes tile requests to configured map sources, bundled demo archives or overlay sources. */
 class AppTileUpstream(
     private val demo: DemoMbtilesUpstream,
+    private val mapSources: MapSourceResolver,
     private val overlays: OverlayTileSourceProvider,
 ) : TileUpstream {
     override suspend fun fetch(source: String, coord: TileCoord): TileFetch {
-        if (!TileCatalog.isOverlay(source)) return demo.fetch(source, coord)
-        return overlays.forSource(source)?.fetch(coord) ?: TileFetch.NotFound
+        if (TileCatalog.isOverlay(source)) {
+            return overlays.forSource(source)?.fetch(coord) ?: TileFetch.NotFound
+        }
+        return mapSources.fetch(source, coord) ?: demo.fetch(source, coord)
     }
 }

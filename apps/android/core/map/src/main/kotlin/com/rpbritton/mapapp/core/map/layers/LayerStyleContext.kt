@@ -89,7 +89,6 @@ object MapLayerStyleRenderers {
         TrailsStyleRenderer,
         PoiStyleRenderer,
         RasterStyleRenderer,
-        SegmentsStyleRenderer,
         RouteStyleRenderer,
         ArrowsStyleRenderer,
     )

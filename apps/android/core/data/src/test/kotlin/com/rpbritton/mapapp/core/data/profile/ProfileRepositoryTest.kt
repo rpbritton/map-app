@@ -125,6 +125,40 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun `replaceProfileYaml updates a built-in override and supports map source fields`() = runTest {
+        val edited = """
+            key: mtb
+            title: Trail bike
+            tagline: Edited profile
+            map:
+              base_url: "https://tiles.example.com/base/{z}/{x}/{y}.pbf"
+              terrain_url: "https://tiles.example.com/dem/{z}/{x}/{y}.png"
+              base_attribution: "© Custom tiles"
+            layers:
+              - id: topo
+                kind: topo
+            legends:
+              - title: Class
+                attribute: class
+                grades:
+                  - { level: 0, label: Trail, color_hex: "#4FAF38", description: d }
+        """.trimIndent()
+        repository.replaceProfileYaml("mtb", edited).getOrThrow()
+        val profile = repository.catalog.value.profile("mtb")
+        assertThat(profile.title).isEqualTo("Trail bike")
+        assertThat(profile.mapTheme.baseUrl).isEqualTo("https://tiles.example.com/base/{z}/{x}/{y}.pbf")
+        assertThat(profile.mapTheme.terrainUrl).isEqualTo("https://tiles.example.com/dem/{z}/{x}/{y}.png")
+        assertThat(profile.mapTheme.baseAttribution).isEqualTo("© Custom tiles")
+        assertThat(File(dir, "profiles.yaml").readText()).contains("base_url")
+
+        val wrongKey = repository.replaceProfileYaml("hiking", edited)
+        assertThat(wrongKey.isFailure).isTrue()
+        assertThat(wrongKey.exceptionOrNull()?.message).contains("key must remain")
+        val invalidUrl = repository.replaceProfileYaml("mtb", edited.replace("https://tiles.example.com", "ftp://tiles.example.com"))
+        assertThat(invalidUrl.isFailure).isTrue()
+    }
+
+    @Test
     fun `built-in keys are reserved and imported profiles can be deleted`() = runTest {
         val conflict = repository.importProfiles(profileYaml("mtb", "Override"))
         assertThat(conflict.isFailure).isTrue()

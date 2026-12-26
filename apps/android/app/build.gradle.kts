@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -10,6 +11,24 @@ android {
     namespace = "com.rpbritton.mapapp"
     compileSdk = 36
 
+    val keystoreFile = rootProject.file("keystore.properties")
+    val keystoreProps = Properties().apply {
+        if (keystoreFile.isFile) keystoreFile.inputStream().use { load(it) }
+    }
+    fun signingValue(key: String, env: String): String? =
+        keystoreProps.getProperty(key)?.takeIf { it.isNotBlank() } ?: System.getenv(env)?.takeIf { it.isNotBlank() }
+
+    signingConfigs {
+        if (signingValue("storeFile", "MAPAPP_STORE_FILE") != null) {
+            create("release") {
+                storeFile = rootProject.file(signingValue("storeFile", "MAPAPP_STORE_FILE")!!)
+                storePassword = signingValue("storePassword", "MAPAPP_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "MAPAPP_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "MAPAPP_KEY_PASSWORD")
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "com.rpbritton.mapapp"
         minSdk = 26
@@ -21,8 +40,10 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
@@ -74,4 +95,9 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
+
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

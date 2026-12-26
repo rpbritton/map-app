@@ -124,12 +124,6 @@ class OfflineDownloadWorker(
 
             dao.updateProgressIfRequested(routeId, OfflineState.DOWNLOADING.name, 0f, 0, 0)
 
-            // Trail segments are cached alongside the tiles so enabling the segments layer later
-            // has data immediately; the route flag only claims a cache when segments were written.
-            val segments = overlayRepository.fetchSegments(spec.bounds)
-            overlayRepository.saveSegments(routeId, segments)
-            val hintsCached = segments.isNotEmpty()
-
             var lastDbWrite = 0L
             val result = downloader.download(
                 routeId = routeId,
@@ -166,8 +160,6 @@ class OfflineDownloadWorker(
                     if (rows == 0) {
                         // User toggled offline off while the last tile was downloading.
                         cleanup(routeId)
-                    } else {
-                        dao.setHintsCachedIfRequested(routeId, hintsCached)
                     }
                     Result.success()
                 }

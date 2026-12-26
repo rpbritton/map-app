@@ -10,7 +10,6 @@ import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
-import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
 import java.io.File
@@ -40,7 +39,8 @@ class MapStyleComposerTest {
         profile: SportProfile,
         layers: List<MapLayerInstance> = profile.layers,
         mapping: DifficultyMapping = globalMapping(),
-    ): JsonObject = composeRaw(profile, layers, mapping).let {
+        mapSourceRevision: String = "",
+    ): JsonObject = composeRaw(profile, layers, mapping, mapSourceRevision).let {
         json.parseToJsonElement(it).jsonObject
     }
 
@@ -48,6 +48,7 @@ class MapStyleComposerTest {
         profile: SportProfile,
         layers: List<MapLayerInstance> = profile.layers,
         mapping: DifficultyMapping = globalMapping(),
+        mapSourceRevision: String = "",
     ): String = MapStyleComposer.compose(
         source = source,
         profile = profile,
@@ -55,6 +56,7 @@ class MapStyleComposerTest {
         tileBaseUrl = tiles,
         glyphBaseUrl = glyphs,
         mapping = mapping,
+        mapSourceRevision = mapSourceRevision,
     )
 
     private fun layers(style: JsonObject): List<JsonObject> =
@@ -92,7 +94,6 @@ class MapStyleComposerTest {
             "topo-hillshade", "topo-land-wood", "topo-land-open", "topo-land-urban", "topo-contours-raster",
             "topo-water-poly", "topo-waterway-line", "topo-building-fill", "topo-road-casing", "topo-road-line",
             "selected-trail-highlight", "route-line", "trails-trail-casing", "trails-trail-line",
-            "segments-line", "segments-chevrons",
             "topo-road-labels", "topo-place-labels", "topo-place-labels-minor", "topo-peak-dots", "topo-peak-labels",
             "trails-trail-labels",
             "route-arrows", "osm-direction-arrows-trail-direction-arrows",
@@ -108,12 +109,8 @@ class MapStyleComposerTest {
         assertThat(layerById(style, "trails-trail-casing")["paint"]!!.jsonObject["line-color"]!!.jsonPrimitive.content)
             .isEqualTo("#FFFFFF")
         assertThat(layerById(style, "trails-trail-line")["type"]!!.jsonPrimitive.content).isEqualTo("line")
-        val segmentsLine = layerById(style, "segments-line")
-        assertThat(segmentsLine["source"]!!.jsonPrimitive.content).isEqualTo("segments")
-        assertThat(segmentsLine["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.34)
-        val segmentsChevrons = layerById(style, "segments-chevrons")
-        assertThat(segmentsChevrons["source"]!!.jsonPrimitive.content).isEqualTo("segments")
-        assertThat(segmentsChevrons["layout"]!!.jsonObject["icon-image"].toString()).contains("chevron-both")
+        assertThat(ids).doesNotContain("segments-line")
+        assertThat(ids).doesNotContain("segments-chevrons")
         assertThat(layerById(style, "trails-trail-labels")["layout"]!!.jsonObject["symbol-placement"]!!.jsonPrimitive.content)
             .isEqualTo("line")
         val selectedPaint = layerById(style, "selected-trail-highlight")["paint"]!!.jsonObject
@@ -284,25 +281,6 @@ class MapStyleComposerTest {
     }
 
     @Test
-    fun `segments layer renders translucent lines and configurable chevrons`() {
-        val mtb = catalog.profile("mtb")
-        val segments = mtb.layers.first { it.id == "segments" }.copy(
-            enabled = true,
-            config = SegmentsLayerConfig(opacity = 0.5, spacingPx = 90, cleanup = true, dedupe = true),
-        )
-        val layers = mtb.layers.map { if (it.id == "segments") segments else it }
-        val style = compose(mtb, layers)
-        val lineLayer = layerById(style, "segments-line")
-        assertThat(lineLayer["type"]!!.jsonPrimitive.content).isEqualTo("line")
-        assertThat(lineLayer["source"]!!.jsonPrimitive.content).isEqualTo("segments")
-        assertThat(lineLayer["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.34)
-        val chevronLayer = layerById(style, "segments-chevrons")
-        assertThat(chevronLayer["source"]!!.jsonPrimitive.content).isEqualTo("segments")
-        assertThat(chevronLayer["layout"]!!.jsonObject["symbol-spacing"]!!.jsonPrimitive.int).isEqualTo(90)
-        assertThat(chevronLayer["paint"]!!.jsonObject["icon-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.5)
-    }
-
-    @Test
     fun `local difficulty mappings swap trail colours and labels without changing the template`() {
         val mtb = catalog.profile("mtb")
         val global = composeRaw(mtb, mapping = catalog.difficultyMappingOrNull("global")!!)
@@ -381,15 +359,6 @@ class MapStyleComposerTest {
                         arrowOutlineColor = "#304050",
                     ),
                 )
-                "segments" -> layer.copy(
-                    config = (layer.config as SegmentsLayerConfig).copy(
-                        lineColor = "#778899",
-                        chevronColor = "#223344",
-                        chevronOutlineColor = "#334455",
-                        lineOpacity = 0.25,
-                        minZoom = 9,
-                    ),
-                )
                 "osm-direction-arrows" -> layer.copy(
                     config = com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig(
                         vectorLayer = "custom_layer",
@@ -433,14 +402,6 @@ class MapStyleComposerTest {
         assertThat(routeArrows["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
             .isEqualTo("chevron-102030-304050")
 
-        val segmentsLine = layerById(style, "segments-line")
-        assertThat(segmentsLine["minzoom"]!!.jsonPrimitive.int).isEqualTo(9)
-        assertThat(segmentsLine["paint"]!!.jsonObject["line-color"]!!.jsonPrimitive.content).isEqualTo("#778899")
-        assertThat(segmentsLine["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.25)
-        val segmentsChevrons = layerById(style, "segments-chevrons")
-        assertThat(segmentsChevrons["layout"]!!.jsonObject["icon-image"].toString()).contains("chevron-223344-334455")
-        assertThat(segmentsChevrons["layout"]!!.jsonObject["icon-image"].toString()).contains("chevron-both-223344-334455")
-
         val arrows = layerById(style, "osm-direction-arrows-trail-direction-arrows")
         assertThat(arrows["source-layer"]!!.jsonPrimitive.content).isEqualTo("custom_layer")
         assertThat(arrows["filter"].toString()).contains("dir")
@@ -452,6 +413,26 @@ class MapStyleComposerTest {
         assertThat(cafeMarkers["filter"].toString()).contains("bakery")
         assertThat(cafeMarkers["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
             .isEqualTo("marker-parking-00ff00")
+    }
+
+    @Test
+    fun `profile map source attribution and revision customize core tile URLs`() {
+        val mtb = catalog.profile("mtb")
+        val profile = mtb.copy(
+            mapTheme = mtb.mapTheme.copy(
+                baseUrl = "https://tiles.example.com/base/{z}/{x}/{y}.pbf",
+                baseAttribution = "© Custom base",
+                terrainUrl = "https://tiles.example.com/dem/{z}/{x}/{y}.png",
+            ),
+        )
+        val style = compose(profile, mapSourceRevision = "rev123")
+        val base = style["sources"]!!.jsonObject["base"]!!.jsonObject
+        assertThat(base["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/base/{z}/{x}/{y}.pbf?v=rev123")
+        assertThat(base["attribution"]!!.jsonPrimitive.content).isEqualTo("© Custom base")
+        val terrain = style["sources"]!!.jsonObject["terrain"]!!.jsonObject
+        assertThat(terrain["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/dem/{z}/{x}/{y}.png?v=rev123")
     }
 
     @Test

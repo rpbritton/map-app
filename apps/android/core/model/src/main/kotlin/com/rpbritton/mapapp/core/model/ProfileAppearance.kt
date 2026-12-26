@@ -6,6 +6,13 @@ import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 data class MapThemeConfig(
     val baseStyleAsset: String = "map_style/base.json",
     val spriteName: String = "mapapp",
+    /** Optional remote XYZ templates for core map sources; blank falls back to imported or bundled MBTiles. */
+    val baseUrl: String? = null,
+    val terrainUrl: String? = null,
+    val contoursUrl: String? = null,
+    val baseAttribution: String? = null,
+    val terrainAttribution: String? = null,
+    val contoursAttribution: String? = null,
     val selectedTrailOpacity: Double = 0.38,
     val selectedTrailWidthScale: Double = 1.0,
     val waypointIconOverrides: Map<String, String> = emptyMap(),

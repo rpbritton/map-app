@@ -90,6 +90,14 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `browse cache limit persists and clamps`() = runTest {
+        repository.setBrowseCacheLimitMb(256)
+        assertThat(repository.settings.first().browseCacheLimitMb).isEqualTo(256)
+        repository.setBrowseCacheLimitMb(1)
+        assertThat(repository.settings.first().browseCacheLimitMb).isEqualTo(32)
+    }
+
+    @Test
     fun `last route camera and tab persist`() = runTest {
         val camera = MapCameraState(latitude = 43.76, longitude = -70.32, zoom = 14.5, bearing = 12f, tilt = 28f)
         repository.setLastRouteId("route-1")
