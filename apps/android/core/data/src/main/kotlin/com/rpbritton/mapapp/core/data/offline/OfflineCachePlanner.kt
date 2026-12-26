@@ -9,8 +9,9 @@ import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 /**
  * Decides the corridor buffer, core zoom ranges and optional overlay sources for an offline route.
  *
- * Offline routes are saved for every profile: the largest configured profile buffer wins, and
- * raster sources include every profile's enabled raster layers (deduplicated by URL hash).
+ * Offline routes are saved for every profile regardless of layer visibility: the largest
+ * configured profile buffer wins, and raster sources include every profile's raster layers
+ * (deduplicated by URL hash).
  */
 object OfflineCachePlanner {
     data class OverlaySourceRef(
@@ -59,9 +60,8 @@ object OfflineCachePlanner {
     fun overlaySources(settings: AppSettings, catalog: SportProfileCatalog): List<OverlaySourceRef> =
         catalog.profiles.flatMap { profile ->
             settings.layersFor(profile)
-                .filter { it.enabled && it.config is RasterLayerConfig }
                 .mapNotNull { layer ->
-                    val config = layer.config as RasterLayerConfig
+                    val config = layer.config as? RasterLayerConfig ?: return@mapNotNull null
                     if (config.tileUrl.isBlank()) return@mapNotNull null
                     OverlaySourceRef(
                         providerId = heatmapAuthProviderId(config.loginUrl, config.cookieDomain),

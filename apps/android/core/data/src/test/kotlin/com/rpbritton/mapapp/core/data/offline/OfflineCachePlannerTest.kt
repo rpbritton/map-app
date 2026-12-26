@@ -42,16 +42,18 @@ class OfflineCachePlannerTest {
     }
 
     @Test
-    fun `offline plan covers every profile and uses the largest buffer`() {
+    fun `offline plan covers every profile layer regardless of visibility and uses the largest buffer`() {
         val profileA = profile(
             "a",
             layer("a-yearly", true, "yearly", "example.com") +
-                layer("a-monthly", false, "monthly", "example.com"),
+                layer("a-monthly", false, "monthly", "example.com") +
+                layer("a-hidden", false, "hidden-only", "hidden.example"),
         )
         val profileB = profile(
             "b",
             layer("b-monthly", true, "monthly", "example.com") +
-                layer("b-yearly", true, "yearly", "other.com"),
+                layer("b-yearly", true, "yearly", "other.com") +
+                layer("b-hidden", false, "b-hidden", "hidden.example"),
         )
         val catalog = SportProfileCatalog.parseYaml("profiles:\n" + profileA + profileB)
         val settings = AppSettings(
@@ -66,17 +68,24 @@ class OfflineCachePlannerTest {
         val refs = OfflineCachePlanner.overlaySources(settings, catalog)
         val exampleAuth = heatmapAuthProviderId("https://www.example.com/login", "example.com")
         val otherAuth = heatmapAuthProviderId("https://www.other.com/login", "other.com")
+        val hiddenAuth = heatmapAuthProviderId("https://www.hidden.example/login", "hidden.example")
         val yearlyUrl = "https://tiles.example.com/yearly/{z}/{x}/{y}.png"
         val monthlyUrl = "https://tiles.example.com/monthly/{z}/{x}/{y}.png"
+        val hiddenUrl = "https://tiles.example.com/hidden-only/{z}/{x}/{y}.png"
+        val otherHiddenUrl = "https://tiles.example.com/b-hidden/{z}/{x}/{y}.png"
         assertThat(refs).containsExactly(
             OfflineCachePlanner.OverlaySourceRef(exampleAuth, yearlyUrl),
             OfflineCachePlanner.OverlaySourceRef(exampleAuth, monthlyUrl),
+            OfflineCachePlanner.OverlaySourceRef(hiddenAuth, hiddenUrl),
             OfflineCachePlanner.OverlaySourceRef(otherAuth, yearlyUrl),
+            OfflineCachePlanner.OverlaySourceRef(hiddenAuth, otherHiddenUrl),
         ).inOrder()
         assertThat(refs.map { it.cacheKey }).containsExactly(
             TileCatalog.overlaySource(exampleAuth, yearlyUrl),
             TileCatalog.overlaySource(exampleAuth, monthlyUrl),
+            TileCatalog.overlaySource(hiddenAuth, hiddenUrl),
             TileCatalog.overlaySource(otherAuth, yearlyUrl),
+            TileCatalog.overlaySource(hiddenAuth, otherHiddenUrl),
         ).inOrder()
     }
 

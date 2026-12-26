@@ -162,7 +162,8 @@ layer names are editable there too. A sign-in expired prompt on the map only app
   source/cache key.
 
 Offline routes are saved for **all installed profiles**: the worker uses the largest configured
-profile corridor buffer and includes enabled raster sources across every profile. Settings lists
+profile corridor buffer and includes every raster source across every profile, regardless of layer
+visibility. Settings lists
 offline routes with Retry/Clear, Clear all, stale-data cleanup and a browse-cache limit. Routes can
 be renamed or deleted (and their offline files/pins released) from the library card menu.
 

@@ -408,7 +408,7 @@ fun MapScreen(
         }
 
         // Overlay auth banner: top-left so it never overlaps the map controls on the right.
-        // Only shown when an enabled layer in the active profile actually needs a reconnect.
+        // Only shown when a visible layer in the active profile actually needs a reconnect.
         if (state.anyAuthNeedsReconnect) {
             Surface(
                 modifier = Modifier

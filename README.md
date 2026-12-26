@@ -85,7 +85,7 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   are saved; relaunching returns to the same Map view (or tab). The map view falls back to fitting
   the selected route when no camera was saved.
 - **Offline corridors.** Toggle a route offline to cache basemap, OSM overlay, terrain, contours
-  and every enabled raster source across all profiles using the largest profile buffer and configured core/overlay
+  and every raster source across all profiles regardless of visibility using the largest profile buffer and configured core/overlay
   zoom ranges. One SQLite tile store is shared with ref-counted pins and LRU browse-cache cleanup.
   Settings shows offline routes with retry/cancel/clear, a **Clear all** action, stale-data cleanup
   and a 64/128/256 MB browse-cache limit.

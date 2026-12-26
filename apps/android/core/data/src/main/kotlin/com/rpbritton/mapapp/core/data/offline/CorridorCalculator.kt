@@ -19,7 +19,7 @@ object CorridorCalculator {
         routeBounds.expandByKm(bufferKm.toDouble())
 
     /**
-     * Builds the offline spec. [extraOverlaySources] are cache keys of enabled raster layer
+     * Builds the offline spec. [extraOverlaySources] are cache keys of raster layer
      * sources; [overlayZoomRanges] overrides their default zoom range (from layer settings).
      * [coreZoomRanges] comes from profile offline settings and defaults to the built-in fallback.
      */

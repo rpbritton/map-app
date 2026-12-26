@@ -212,7 +212,7 @@ internal fun LayersSheetContent(
         if (state.anyAuthNeedsReconnect) {
             Spacer(Modifier.height(10.dp))
             StatusChip(
-                text = "An enabled layer needs sign-in",
+                text = "A visible layer needs sign-in",
                 icon = Icons.Rounded.Lock,
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -412,7 +412,7 @@ private fun LayerRow(
                 checked = layer.enabled,
                 onCheckedChange = onToggle,
                 modifier = Modifier.semantics {
-                    contentDescription = if (layer.enabled) "Disable layer" else "Enable layer"
+                    contentDescription = if (layer.enabled) "Hide layer" else "Show layer"
                 },
             )
         }
