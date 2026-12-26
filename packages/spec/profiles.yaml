@@ -1,0 +1,330 @@
+version: 1
+default: mtb
+
+# Shared colour presets. A profile can override them with its own heatmap_presets list.
+heatmap_presets:
+  - key: orange
+    title: Orange
+    colors: ["#FFE08A", "#FF9F1C", "#E63946"]
+    hue_rotate: 0
+    saturation: 0.10
+    contrast: 0.05
+  - key: blue
+    title: Blue
+    colors: ["#D6E9FF", "#3B82F6", "#0B2E6F"]
+    hue_rotate: 215
+    saturation: 0.35
+    contrast: 0.10
+  - key: purple
+    title: Purple
+    colors: ["#E9D5FF", "#9333EA", "#3B0764"]
+    hue_rotate: 270
+    saturation: 0.25
+    contrast: 0.10
+  - key: sunset
+    title: Sunset
+    colors: ["#FDE68A", "#FB7185", "#7C3AED"]
+    hue_rotate: 330
+    saturation: 0.20
+    contrast: 0.05
+  - key: pink
+    title: Pink
+    colors: ["#FCE7F3", "#EC4899", "#831843"]
+    hue_rotate: 300
+    saturation: 0.15
+    contrast: 0.05
+  - key: contrast
+    title: Contrast
+    colors: ["#FFFFFF", "#2563EB", "#020617"]
+    hue_rotate: 200
+    saturation: -0.35
+    contrast: 0.35
+
+profiles:
+  - key: mtb
+    title: Mountain bike
+    tagline: Trail difficulty, flow & water
+    icon: bike
+    map_hint: "Trails are coloured by STS (mtb:scale) and IMBA grades, falling back to SAC hiking grades where MTB tags are missing; water sources and flow hints are highlighted."
+
+    layers:
+      - id: topo
+        kind: topo
+        title: Topo map
+        enabled: true
+        settings:
+          hillshade: true
+          contours: true
+          labels: true
+
+      - id: heatmap-yearly
+        kind: heatmap
+        title: Heatmap (yearly)
+        enabled: false
+        settings:
+          tile_url: "demo://heatmap/yearly/{z}/{x}/{y}.png"
+          url_key: yearly
+          color_preset: orange
+          opacity: 0.62
+
+      - id: heatmap-monthly
+        kind: heatmap
+        title: Heatmap (monthly)
+        enabled: false
+        settings:
+          tile_url: "demo://heatmap/monthly/{z}/{x}/{y}.png"
+          url_key: monthly
+          color_preset: blue
+          opacity: 0.62
+
+      - id: route
+        kind: route
+        title: Route
+        enabled: true
+        settings:
+          opacity: 0.82
+          show_arrows: true
+
+      - id: trails
+        kind: trails
+        title: MTB trails
+        enabled: true
+        settings:
+          style_asset: map_style/profile_mtb.json
+          show_labels: true
+
+      - id: segments
+        kind: segments
+        title: Segments
+        enabled: true
+        settings:
+          source: demo
+          opacity: 0.62
+          spacing_px: 65
+          cleanup: true
+          dedupe: true
+
+      - id: osm-direction-arrows
+        kind: arrows
+        title: OSM one-way arrows
+        enabled: true
+        settings:
+          source: osm_oneway
+          opacity: 0.62
+
+      - id: water-sources
+        kind: pois
+        title: Water sources
+        enabled: true
+        settings:
+          categories: [water]
+          show_labels: true
+
+    legends:
+      - title: Mountain bike (STS)
+        attribute: mtb_scale
+        grades:
+          - { level: 0, label: S0, color_hex: "#4FAF38", description: "Easy. Smooth gravel, wide turns." }
+          - { level: 1, label: S1, color_hex: "#1E88D4", description: "Easy. Small obstacles, gentle gradients." }
+          - { level: 2, label: S2, color_hex: "#1B5FA8", description: "Intermediate. Loose surface, steps, tight turns." }
+          - { level: 3, label: S3, color_hex: "#7A3E8F", description: "Difficult. Exposed turns, larger obstacles." }
+          - { level: 4, label: S4, color_hex: "#D43A3A", description: "Very difficult. Steep, blocked steps, precise line." }
+          - { level: 5, label: S5, color_hex: "#222428", description: "Severe. Extreme gradients, big drops." }
+          - { level: 6, label: S6, color_hex: "#000000", description: "Extreme. Trial-like riding, near trials skills." }
+
+      - title: IMBA
+        attribute: imba
+        grades:
+          - { level: 0, label: Beginner, color_hex: "#4FAF38", description: "Wide, stable, gentle grades." }
+          - { level: 1, label: Easy, color_hex: "#1E88D4", description: "Mostly gentle, small obstacles." }
+          - { level: 2, label: Intermediate, color_hex: "#1B5FA8", description: "Narrower, rougher, bigger climbs." }
+          - { level: 3, label: Advanced, color_hex: "#7A3E8F", description: "Difficult climbs/descents, exposure." }
+          - { level: 4, label: Expert, color_hex: "#222428", description: "Very difficult; advanced skills required." }
+
+      - title: Shared trails (SAC fallback)
+        attribute: sac
+        grades:
+          - { level: 1, label: "T1 Hiking", color_hex: "#4FAF38", description: "Trail, mostly flat; fallback colour on untagged shared paths." }
+          - { level: 2, label: "T2 Mountain hiking", color_hex: "#1E88D4", description: "Exposed sections, sure footing." }
+          - { level: 3, label: "T3 Demanding", color_hex: "#1B5FA8", description: "Loose scree, chains possible." }
+          - { level: 4, label: "T4 Alpine", color_hex: "#7A3E8F", description: "Steep, exposed, simple climbing." }
+          - { level: 5, label: "T5 Demanding alpine", color_hex: "#D43A3A", description: "Airy, alpine terrain, climbing." }
+          - { level: 6, label: "T6 Difficult alpine", color_hex: "#000000", description: "Very exposed, technical climbing." }
+
+  - key: hiking
+    title: Hiking
+    tagline: SAC grades, paths & water
+    icon: hike
+    map_hint: "Trails are coloured by SAC hiking grade (T1–T6); paths and water sources stay prominent."
+
+    layers:
+      - id: topo
+        kind: topo
+        title: Topo map
+        enabled: true
+        settings:
+          hillshade: true
+          contours: true
+          labels: true
+
+      - id: heatmap-yearly
+        kind: heatmap
+        title: Heatmap (yearly)
+        enabled: false
+        settings:
+          tile_url: "demo://heatmap/yearly/{z}/{x}/{y}.png"
+          url_key: yearly
+          color_preset: orange
+          opacity: 0.62
+
+      - id: heatmap-monthly
+        kind: heatmap
+        title: Heatmap (monthly)
+        enabled: false
+        settings:
+          tile_url: "demo://heatmap/monthly/{z}/{x}/{y}.png"
+          url_key: monthly
+          color_preset: blue
+          opacity: 0.62
+
+      - id: route
+        kind: route
+        title: Route
+        enabled: true
+        settings:
+          opacity: 0.82
+          show_arrows: true
+
+      - id: trails
+        kind: trails
+        title: Hiking trails
+        enabled: true
+        settings:
+          style_asset: map_style/profile_hiking.json
+          show_labels: true
+
+      - id: segments
+        kind: segments
+        title: Segments
+        enabled: true
+        settings:
+          source: demo
+          opacity: 0.62
+          spacing_px: 65
+          cleanup: true
+          dedupe: true
+
+      - id: osm-direction-arrows
+        kind: arrows
+        title: OSM one-way arrows
+        enabled: true
+        settings:
+          source: osm_oneway
+          opacity: 0.62
+
+      - id: water-sources
+        kind: pois
+        title: Water sources
+        enabled: true
+        settings:
+          categories: [water]
+          show_labels: true
+
+    legends:
+      - title: Hiking (SAC)
+        attribute: sac
+        grades:
+          - { level: 1, label: "T1 Hiking", color_hex: "#4FAF38", description: "Trail, mostly flat, no special gear." }
+          - { level: 2, label: "T2 Mountain hiking", color_hex: "#1E88D4", description: "Exposed sections, sure footing." }
+          - { level: 3, label: "T3 Demanding", color_hex: "#1B5FA8", description: "Exposed passages, loose scree, chains possible." }
+          - { level: 4, label: "T4 Alpine", color_hex: "#7A3E8F", description: "Steep, exposed, simple climbing." }
+          - { level: 5, label: "T5 Demanding alpine", color_hex: "#D43A3A", description: "Airy, alpine terrain, climbing." }
+          - { level: 6, label: "T6 Difficult alpine", color_hex: "#000000", description: "Very exposed, Alpine terrain, technical climbing." }
+
+  - key: gravel
+    title: Gravel
+    tagline: Tracks, cycleways & surfaces
+    icon: gravel
+    map_hint: "Tracks and cycleways are highlighted for gravel riding; MTB and SAC difficulty colours return when you switch profiles."
+
+    layers:
+      - id: topo
+        kind: topo
+        title: Topo map
+        enabled: true
+        settings:
+          hillshade: true
+          contours: true
+          labels: true
+
+      - id: heatmap-yearly
+        kind: heatmap
+        title: Heatmap (yearly)
+        enabled: false
+        settings:
+          tile_url: "demo://heatmap/yearly/{z}/{x}/{y}.png"
+          url_key: yearly
+          color_preset: orange
+          opacity: 0.62
+
+      - id: heatmap-monthly
+        kind: heatmap
+        title: Heatmap (monthly)
+        enabled: false
+        settings:
+          tile_url: "demo://heatmap/monthly/{z}/{x}/{y}.png"
+          url_key: monthly
+          color_preset: blue
+          opacity: 0.62
+
+      - id: route
+        kind: route
+        title: Route
+        enabled: true
+        settings:
+          opacity: 0.82
+          show_arrows: true
+
+      - id: trails
+        kind: trails
+        title: Gravel trails
+        enabled: true
+        settings:
+          style_asset: map_style/profile_gravel.json
+          show_labels: true
+
+      - id: segments
+        kind: segments
+        title: Segments
+        enabled: true
+        settings:
+          source: demo
+          opacity: 0.62
+          spacing_px: 65
+          cleanup: true
+          dedupe: true
+
+      - id: osm-direction-arrows
+        kind: arrows
+        title: OSM one-way arrows
+        enabled: true
+        settings:
+          source: osm_oneway
+          opacity: 0.62
+
+      - id: water-sources
+        kind: pois
+        title: Water sources
+        enabled: true
+        settings:
+          categories: [water]
+          show_labels: true
+
+    legends:
+      - title: Trail types
+        attribute: class
+        grades:
+          - { level: 0, label: Track, color_hex: "#1E88D4", description: "Unpaved or agricultural track; the bread and butter of gravel." }
+          - { level: 1, label: Cycleway, color_hex: "#4FAF38", description: "Dedicated cycle path." }
+          - { level: 2, label: Path, color_hex: "#7A3E8F", description: "Narrower path; check access and surface." }
+          - { level: 3, label: Footway, color_hex: "#A5AEB5", description: "Pedestrian path; often not rideable." }

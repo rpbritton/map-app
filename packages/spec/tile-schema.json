@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "map-app vector tile schema",
+  "description": "Layers emitted by tools/tiles/profile/MtbProfile.java. Zoom ranges are layer minzoom..maxzoom (maxzoom 15). All geometries are Web Mercator MVT.",
+  "type": "object",
+  "version": 1,
+  "source": "OpenStreetMap (© OpenStreetMap contributors, ODbL)",
+  "layers": {
+    "land": {
+      "geometry": "polygon",
+      "zoom": [9, 15],
+      "attributes": {
+        "class": {
+          "type": "string",
+          "enum": ["wood", "scrub", "grass", "farmland", "wetland", "residential", "industrial"],
+          "notes": "Context shading only; clamped and muted in the style."
+        },
+        "name": { "type": "string", "optional": true }
+      }
+    },
+    "water": {
+      "geometry": "polygon",
+      "zoom": [8, 15],
+      "attributes": {
+        "class": { "type": "string", "enum": ["water", "reservoir", "glacier"] },
+        "name": { "type": "string", "optional": true }
+      }
+    },
+    "waterway": {
+      "geometry": "line",
+      "zoom": [9, 15],
+      "attributes": {
+        "class": { "type": "string", "enum": ["river", "canal", "stream", "ditch", "drain"] },
+        "name": { "type": "string", "optional": true },
+        "intermittent": { "type": "integer", "value": 1, "optional": true }
+      }
+    },
+    "trail": {
+      "geometry": "line",
+      "zoom": [11, 15],
+      "description": "Paths, tracks and bridleways. The difficulty attributes are the reason this project owns its tile pipeline; generic basemap schemas drop them.",
+      "attributes": {
+        "class": {
+          "type": "string",
+          "enum": ["path", "footway", "track", "bridleway", "steps", "cycleway", "pedestrian"]
+        },
+        "name": { "type": "string", "optional": true },
+        "surface": { "type": "string", "optional": true },
+        "mtb_scale": {
+          "type": "integer",
+          "range": [0, 6],
+          "optional": true,
+          "source": "OSM mtb:scale (Singletrail-Skala)"
+        },
+        "imba": {
+          "type": "integer",
+          "range": [0, 4],
+          "optional": true,
+          "source": "OSM mtb:scale:imba"
+        },
+        "sac": {
+          "type": "string",
+          "optional": true,
+          "source": "OSM sac_scale",
+          "enum": [
+            "hiking",
+            "mountain_hiking",
+            "demanding_mountain_hiking",
+            "alpine_hiking",
+            "demanding_alpine_hiking",
+            "difficult_alpine_hiking"
+          ]
+        },
+        "oneway": { "type": "integer", "enum": [1, -1], "optional": true },
+        "incline": { "type": "string", "optional": true },
+        "visibility": { "type": "string", "optional": true }
+      }
+    },
+    "road": {
+      "geometry": "line",
+      "zoom": [8, 15],
+      "description": "Motor roads kept deliberately muted for context.",
+      "attributes": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "trunk", "primary", "secondary", "tertiary", "unclassified", "residential",
+            "living_street", "service", "road"
+          ]
+        },
+        "name": { "type": "string", "optional": true },
+        "ref": { "type": "string", "optional": true },
+        "bridge": { "type": "integer", "value": 1, "optional": true },
+        "tunnel": { "type": "integer", "value": 1, "optional": true },
+        "surface": { "type": "string", "optional": true }
+      }
+    },
+    "building": {
+      "geometry": "polygon",
+      "zoom": [14, 15],
+      "attributes": {}
+    },
+    "water_point": {
+      "geometry": "point",
+      "zoom": [11, 15],
+      "description": "First-class water sources, highlighted at lower zoom than generic POIs.",
+      "attributes": {
+        "kind": { "type": "string", "enum": ["drinking_water", "spring", "tap", "water_point"] },
+        "name": { "type": "string", "optional": true },
+        "seasonal": { "type": "integer", "value": 1, "optional": true },
+        "potable": { "type": "integer", "enum": [0, 1], "optional": true }
+      }
+    },
+    "poi": {
+      "geometry": "point",
+      "zoom": [12, 15],
+      "attributes": {
+        "kind": {
+          "type": "string",
+          "enum": ["parking", "hut", "shelter", "viewpoint", "picnic", "camp", "bike_repair"]
+        },
+        "name": { "type": "string", "optional": true }
+      }
+    },
+    "peak": {
+      "geometry": "point",
+      "zoom": [10, 15],
+      "attributes": {
+        "name": { "type": "string", "optional": true },
+        "ele": { "type": "integer", "optional": true, "notes": "metres" }
+      }
+    },
+    "place": {
+      "geometry": "point (centroid)",
+      "zoom": [8, 15],
+      "attributes": {
+        "class": {
+          "type": "string",
+          "enum": ["city", "town", "village", "hamlet", "suburb", "neighbourhood", "quarter", "locality", "isolated_dwelling"]
+        },
+        "rank": { "type": "integer", "range": [1, 7], "notes": "1 = city .. 7 = locality; drives label size/priority" },
+        "name": { "type": "string" },
+        "population": { "type": "integer", "optional": true }
+      }
+    }
+  },
+  "offline_zoom_ranges": {
+    "base": [10, 15],
+    "dem": [9, 13],
+    "contours": [11, 14],
+    "overlay": [11, 15]
+  }
+}

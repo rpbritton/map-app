@@ -1,0 +1,69 @@
+version: 1
+default: global
+mappings:
+  - key: global
+    title: Global (STS)
+    description: European STS scale with a colour per grade (S0–S6).
+    classes:
+      - { key: s0, label: "Green · Easiest", color_hex: "#4FAF38", description: "S0 / beginner. Smooth surface, wide turns." }
+      - { key: s1, label: "Blue · Easy", color_hex: "#1E88D4", description: "S1. Small obstacles, gentle gradients." }
+      - { key: s2, label: "Dark blue · Intermediate", color_hex: "#1B5FA8", description: "S2. Loose surface, steps, tight turns." }
+      - { key: s3, label: "Purple · Advanced", color_hex: "#7A3E8F", description: "S3. Exposed turns, larger obstacles." }
+      - { key: s4, label: "Red · Very difficult", color_hex: "#D43A3A", description: "S4. Steep, blocked steps, precise line." }
+      - { key: s5, label: "Double black · Severe", color_hex: "#222428", description: "S5. Extreme gradients, big drops." }
+      - { key: s6, label: "Black · Extreme", color_hex: "#000000", description: "S6. Trial-like riding." }
+    grades:
+      mtb_scale: { "0": s0, "1": s1, "2": s2, "3": s3, "4": s4, "5": s5, "6": s6 }
+      imba: { "0": s0, "1": s1, "2": s2, "3": s3, "4": s5 }
+      sac:
+        hiking: s0
+        mountain_hiking: s1
+        demanding_mountain_hiking: s2
+        alpine_hiking: s3
+        demanding_alpine_hiking: s4
+        difficult_alpine_hiking: s6
+
+  - key: us
+    title: United States
+    description: "Trailforks-style US scale: green, blue, black, double black."
+    bounds:
+      - [-125, 24, -66, 50]
+      - [-170, 51, -130, 72]
+    classes:
+      - { key: green, label: "Green · Easy", color_hex: "#46B414", description: "Beginner / easy. Gentle gradients and wide trail." }
+      - { key: blue, label: "Blue · Intermediate", color_hex: "#148CF0", description: "Intermediate. Narrower trail, small obstacles." }
+      - { key: black, label: "Black · Advanced", color_hex: "#15171A", description: "Advanced. Steep sections, exposure, technical features." }
+      - { key: double_black, label: "Double black · Expert", color_hex: "#000000", description: "Expert only. Big drops, extreme gradients." }
+    grades:
+      mtb_scale: { "0": green, "1": green, "2": blue, "3": black, "4": black, "5": double_black, "6": double_black }
+      imba: { "0": green, "1": green, "2": blue, "3": black, "4": double_black }
+      sac:
+        hiking: green
+        mountain_hiking: green
+        demanding_mountain_hiking: blue
+        alpine_hiking: black
+        demanding_alpine_hiking: double_black
+        difficult_alpine_hiking: double_black
+
+  - key: nz
+    title: New Zealand
+    description: "New Zealand six-grade scale using Trailforks' shared level colours; access roads are purple, not a grade."
+    bounds:
+      - [166, -48, 179, -34]
+    classes:
+      - { key: grade1, label: "Grade 1 · White", color_hex: "#FFFFFF", description: "Easiest. Suitable for beginners." }
+      - { key: grade2, label: "Grade 2 · Green", color_hex: "#46B414", description: "Easy. Basic trail skills." }
+      - { key: grade3, label: "Grade 3 · Blue", color_hex: "#148CF0", description: "Intermediate. Steeper, narrower, technical." }
+      - { key: grade4, label: "Grade 4 · Dark blue", color_hex: "#1B5FA8", description: "Advanced. Experienced riders only." }
+      - { key: grade5, label: "Grade 5 · Black", color_hex: "#15171A", description: "Expert. Very technical and exposed." }
+      - { key: grade6, label: "Grade 6 · Double black", color_hex: "#000000", description: "Extreme. Pro-level features and consequences." }
+    grades:
+      mtb_scale: { "0": grade1, "1": grade1, "2": grade2, "3": grade3, "4": grade4, "5": grade5, "6": grade6 }
+      imba: { "0": grade1, "1": grade1, "2": grade2, "3": grade3, "4": grade5 }
+      sac:
+        hiking: grade1
+        mountain_hiking: grade2
+        demanding_mountain_hiking: grade3
+        alpine_hiking: grade4
+        demanding_alpine_hiking: grade5
+        difficult_alpine_hiking: grade6

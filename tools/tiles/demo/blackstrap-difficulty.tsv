@@ -1,0 +1,52 @@
+# Bundled-sample difficulty enrichment for Blackstrap Hill / Falmouth, Maine.
+# OSM has almost no mtb:scale tags here; this file gives the demo network Trailforks-like variety.
+# Used only when building the sample with -Dmapapp.overrides=...; real OSM builds ignore it.
+# name<TAB>mtb_scale<TAB>imba
+Greenline Trail	0	0
+Updraft Trail	2	2
+White Loop	0	0
+Cakewalk	0	0
+Hayfield Trail	0	0
+Stillings Loop	0	0
+Yellow Trail	0	0
+Yellow Connector	0	0
+Happy Cats Trail	1	1
+White Trail	1	1
+Saw Whet Trail	2	2
+Huston Trail	1	1
+Perimeter Trail	1	1
+Presidential Trail	1	1
+Cross Falmouth Trail	1	1
+Hobbs Brook Trail	1	1
+Falmouth Connector	1	1
+7 Bridges Trail	1	1
+Snowmobile Falmouth Trail	1	1
+Falmouth SnoVoyagers	1	1
+Falmouth Sno-Voyagers	1	1
+Cross Cumberland Trail	1	1
+Moonlight Sno-Skimmers	1	1
+Bustamove	2	2
+Raven Trail	2	2
+Rocky Ridge Trail	3	3
+Red Trail	3	3
+Poplar Ridge Trail	3	3
+Quarry Trail	3	3
+Flow Creek	3	3
+Outback Trail	2	2
+Stone Ridge Trail	2	2
+Bobcat Trail	2	2
+White Oak Trail	2	2
+Highland Trail	2	2
+Waterfall Trail	2	2
+Porcupine Trail	2	2
+Red/Greenline Trail	2	2
+Beaver Trail	1	1
+Farm Road Trail	1	1
+Pond Loop	1	1
+Perimeter Trail	1	1
+Cemetery Trail	1	1
+Fraxinus Trail	1	1
+Emtrance Trail	1	1
+Rapids Spur	1	1
+Hurricane Valley Farm Trail	1	1
+Portland-Lewiston Interurban	1	1

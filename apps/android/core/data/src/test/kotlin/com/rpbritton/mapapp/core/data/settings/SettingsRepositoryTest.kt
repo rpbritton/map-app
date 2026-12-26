@@ -1,0 +1,90 @@
+package com.rpbritton.mapapp.core.data.settings
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import com.rpbritton.mapapp.core.model.ProfileSettings
+import com.rpbritton.mapapp.core.model.TileFormat
+import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
+import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
+import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
+import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class SettingsRepositoryTest {
+    private lateinit var context: Context
+    private lateinit var repository: SettingsRepository
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.filesDir.resolve("datastore").deleteRecursively()
+        repository = SettingsRepository(context)
+    }
+
+    @Test
+    fun `defaults and profile-scoped updates round trip`() = runTest {
+        val defaults = repository.settings.first()
+        assertThat(defaults.activeProfileKey).isEqualTo("mtb")
+        assertThat(defaults.profileSettings).isEmpty()
+        assertThat(defaults.settingsFor("mtb").offlineBufferKm).isEqualTo(ProfileSettings.DEFAULT_BUFFER_KM)
+
+        repository.setActiveProfileKey("hiking")
+        repository.setOfflineBufferKm("hiking", 99)
+        repository.setOfflineBufferKm("mtb", 2)
+
+        val updated = repository.settings.first()
+        assertThat(updated.activeProfileKey).isEqualTo("hiking")
+        assertThat(updated.settingsFor("hiking").offlineBufferKm).isEqualTo(5)
+        assertThat(updated.settingsFor("mtb").offlineBufferKm).isEqualTo(2)
+    }
+
+    @Test
+    fun `layer stacks persist per profile and deserialize typed configs`() = runTest {
+        val stack = listOf(
+            MapLayerInstance(
+                id = "topo",
+                title = "Topo map",
+                config = TopoLayerConfig(hillshade = false),
+            ),
+            MapLayerInstance(
+                id = "water",
+                title = "Water sources",
+                config = PoiLayerConfig(
+                    categories = listOf("water", "viewpoint"),
+                    showLabels = false,
+                    colors = mapOf("water" to "#00AAFF"),
+                ),
+            ),
+            MapLayerInstance(
+                id = "heat",
+                title = "Heatmap",
+                enabled = false,
+                config = HeatmapLayerConfig(
+                    tileUrl = "https://example.com/monthly/{z}/{x}/{y}.png",
+                    urlKey = "monthly",
+                    opacity = 0.4,
+                    loginUrl = "https://example.com/login",
+                    cookieDomain = "example.com",
+                    tileFormat = TileFormat.MVT,
+                ),
+            ),
+        )
+        repository.setLayerStack("mtb", stack)
+        repository.setLayerStack("hiking", stack.take(1))
+
+        val settings = repository.settings.first()
+        assertThat(settings.profileSettings.keys).containsExactly("mtb", "hiking")
+        assertThat(settings.profileSettings.getValue("mtb").layerStack).isEqualTo(stack)
+        assertThat(settings.profileSettings.getValue("hiking").layerStack).isEqualTo(stack.take(1))
+
+        repository.setLayerStack("mtb", stack.drop(1))
+        assertThat(repository.settings.first().profileSettings.getValue("mtb").layerStack).isEqualTo(stack.drop(1))
+    }
+}

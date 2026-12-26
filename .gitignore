@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.kotlin/
+*.iml
+.idea/
+captures/
+.DS_Store
+tools/tiles/work/
+__pycache__/
+*.pyc

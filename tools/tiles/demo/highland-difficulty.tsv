@@ -1,0 +1,23 @@
+# Bundled-sample difficulty enrichment for Highland Mountain Bike Park, Northfield, NH.
+# OSM has almost no mtb:scale tags in this extract; values are demo-only for the bundled sample.
+# Difficulty ratings checked against the Highland 2026 trail map and 2024 XC map
+# (Green = 0/0, Blue = 2/2, Black = 3/3, Double black = 5/4).
+# name<TAB>mtb_scale<TAB>imba
+Easy Rider	0	0
+Maiden Voyage	5	4
+Meadow's End	0	0
+Freedom Trail	0	0
+Happy Hour	2	2
+Upper Happy Hour	3	3
+Cat's Paw	2	2
+Pass the Buck	2	2
+Buckshot	2	2
+Moose Tracks	2	2
+Doctors Orders trail	3	3
+Faux Pine	5	4
+Stumpline trail	3	3
+ODB	5	4
+ODC	5	4
+Hey Joe	3	3
+Ye North trail	3	3
+Hellion	3	3

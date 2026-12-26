@@ -1,0 +1,95 @@
+package com.rpbritton.mapapp.core.model
+
+/**
+ * Internal shared overlay auth/hints config. Profiles do not declare providers: heatmap layers
+ * carry their own auth fields in YAML and the app derives these ids by deduplicating equal
+ * login/cookie domains at runtime.
+ */
+data class OverlayProviderConfig(
+    val id: String,
+    val name: String,
+    /** Optional page opened in a WebView to obtain session cookies. */
+    val loginUrl: String? = null,
+    /** Optional GeoJSON endpoint returning LineString trail segments with travel direction. */
+    val segmentsUrl: String? = null,
+    /** Cookie domain used when exporting cookies from the WebView; derived when null. */
+    val cookieDomain: String? = null,
+)
+
+/** A concrete inline heatmap tile source registered with [TileCatalog]. */
+data class HeatmapTileSourceSpec(
+    val providerId: String?,
+    val urlKey: String,
+    val tileUrl: String,
+    val tileFormat: TileFormat = TileFormat.PNG,
+)
+
+/** True when [template] is a supported XYZ tile template (`http(s)://` or bundled `demo://`). */
+fun isValidTileUrlTemplate(template: String): Boolean =
+    (template.startsWith("http://") || template.startsWith("https://") || template.startsWith("demo://")) &&
+        template.contains("{z}") && template.contains("{x}") && template.contains("{y}")
+
+/** Extracts a host from a URL template, tolerating `{z}/{x}/{y}` placeholders. */
+fun hostOfUrlTemplate(urlTemplate: String): String {
+    val withoutScheme = urlTemplate.substringAfter("://", missingDelimiterValue = urlTemplate)
+    val authority = withoutScheme.substringBefore('/').substringAfterLast('@')
+    val host = authority.substringBefore(':')
+    return host.ifBlank { urlTemplate }
+}
+
+/**
+ * Cookie domain for a heatmap layer's auth settings: explicit `cookieDomain` wins, otherwise the
+ * login URL host. Normalized (lowercase, no leading dot).
+ */
+fun normalizedCookieDomain(loginUrl: String?, cookieDomain: String?): String? {
+    val explicit = cookieDomain?.trim()?.trimStart('.')?.lowercase()?.takeIf { it.isNotEmpty() }
+    if (explicit != null) return explicit
+    val login = loginUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val host = hostOfUrlTemplate(login).lowercase().trimStart('.')
+    return host.takeIf { it.isNotEmpty() && it != login }
+}
+
+/**
+ * Stable internal id shared by heatmap layers that use the same cookie domain/session. YAML never
+ * declares this; layers with identical login/cookie settings automatically share one WebView
+ * sign-in and auth state.
+ */
+fun heatmapAuthProviderId(loginUrl: String?, cookieDomain: String?): String? =
+    normalizedCookieDomain(loginUrl, cookieDomain)?.let { domain ->
+        "auth-${TileCatalog.urlHash(domain)}"
+    }
+
+/** One directed trail segment rendered as a translucent line with chevrons. */
+data class TrailSegment(
+    val id: String,
+    val points: List<LatLng>,
+    val name: String? = null,
+    /** True when segments exist in both directions along the same trail. */
+    val bidirectional: Boolean = false,
+) {
+    init {
+        require(points.size >= 2) { "A trail segment needs at least two points" }
+    }
+
+    val bounds: GeoBounds get() = GeoBounds.of(points)
+
+    /** Direction of travel: bearing at the start of the segment. */
+    val bearingDegrees: Double get() = initialBearingDegrees(points.first(), points.last())
+
+    companion object {
+        fun fromLine(
+            id: String,
+            points: List<LatLng>,
+            name: String? = null,
+            bidirectional: Boolean = false,
+        ): TrailSegment? =
+            if (points.size >= 2) TrailSegment(id, points, name, bidirectional) else null
+    }
+}
+
+/** Auth state of a configured overlay provider, surfaced in the UI as a Reconnect prompt. */
+enum class OverlayAuthState {
+    UNCONFIGURED,
+    READY,
+    NEEDS_RECONNECT,
+}

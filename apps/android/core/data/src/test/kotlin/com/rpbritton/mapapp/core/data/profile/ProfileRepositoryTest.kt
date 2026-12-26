@@ -1,0 +1,107 @@
+package com.rpbritton.mapapp.core.data.profile
+
+import com.google.common.truth.Truth.assertThat
+import com.rpbritton.mapapp.core.model.SportProfileCatalog
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Test
+
+class ProfileRepositoryTest {
+    private lateinit var dir: File
+    private lateinit var repository: ProfileRepository
+
+    private val builtInMtb = """
+        version: 1
+        default: mtb
+        profiles:
+          - key: mtb
+            title: Mountain bike
+            tagline: Built-in
+            layers:
+              - id: topo
+                kind: topo
+            legends:
+              - title: Class
+                attribute: class
+                grades:
+                  - { level: 0, label: Trail, color_hex: "#4FAF38", description: d }
+    """.trimIndent()
+
+    private fun profileYaml(key: String, title: String) = """
+        key: $key
+        title: $title
+        tagline: Imported profile
+        icon: route
+        layers:
+          - id: topo
+            kind: topo
+        legends:
+          - title: Class
+            attribute: class
+            grades:
+              - { level: 0, label: Trail, color_hex: "#1E88D4", description: d }
+    """.trimIndent()
+
+    @Before
+    fun setUp() {
+        dir = File(System.getProperty("java.io.tmpdir"), "profile-repo-${System.nanoTime()}").apply { mkdirs() }
+        repository = ProfileRepository(
+            userFile = File(dir, "profiles.yaml"),
+            builtInYaml = builtInMtb,
+            difficultyMappingsYaml = "",
+        )
+    }
+
+    @Test
+    fun `imported profiles are stored together in one file and export round trips`() = runTest {
+        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("mtb")
+        val roadYaml = profileYaml("road", "Road cycling")
+
+        val imported = repository.importProfiles(roadYaml).getOrThrow()
+        assertThat(imported.single().title).isEqualTo("Road cycling")
+        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("mtb", "road").inOrder()
+        assertThat(repository.importedKeys.value).containsExactly("road")
+
+        val userFile = File(dir, "profiles.yaml")
+        assertThat(userFile.isFile).isTrue()
+        assertThat(File(dir, "profiles").exists()).isFalse()
+        val exported = repository.exportProfile("road")!!
+        val parsed = SportProfileCatalog.parseYaml(exported).profiles.single()
+        assertThat(parsed.key).isEqualTo("road")
+        assertThat(parsed.title).isEqualTo("Road cycling")
+        assertThat(parsed.layers.map { it.id }).containsExactly("topo")
+
+        val replaced = repository.importProfiles(profileYaml("road", "Gravel roads")).getOrThrow()
+        assertThat(replaced.single().title).isEqualTo("Gravel roads")
+        assertThat(repository.catalog.value.profile("road").title).isEqualTo("Gravel roads")
+    }
+
+    @Test
+    fun `legacy separate profile files migrate into one profiles file`() = runTest {
+        val legacyDir = File(dir, "profiles").apply { mkdirs() }
+        File(legacyDir, "road.yaml").writeText(profileYaml("road", "Legacy road"))
+        val migrated = ProfileRepository(
+            userFile = File(dir, "profiles.yaml"),
+            builtInYaml = builtInMtb,
+            difficultyMappingsYaml = "",
+        )
+        assertThat(migrated.catalog.value.profiles.map { it.key }).containsExactly("mtb", "road").inOrder()
+        assertThat(migrated.importedKeys.value).containsExactly("road")
+        assertThat(File(dir, "profiles.yaml").isFile).isTrue()
+        assertThat(legacyDir.exists()).isFalse()
+    }
+
+    @Test
+    fun `built-in keys are reserved and imported profiles can be deleted`() = runTest {
+        val conflict = repository.importProfiles(profileYaml("mtb", "Override"))
+        assertThat(conflict.isFailure).isTrue()
+        assertThat(conflict.exceptionOrNull()?.message).contains("built-in")
+
+        repository.importProfiles(profileYaml("road", "Road")).getOrThrow()
+        assertThat(repository.deleteImportedProfile("mtb")).isFalse()
+        assertThat(repository.deleteImportedProfile("road")).isTrue()
+        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("mtb")
+        assertThat(repository.exportProfile("road")).isNull()
+    }
+}

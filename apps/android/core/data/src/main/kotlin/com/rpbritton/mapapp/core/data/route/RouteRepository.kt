@@ -1,0 +1,159 @@
+package com.rpbritton.mapapp.core.data.route
+
+import android.util.LruCache
+import com.rpbritton.mapapp.core.data.db.RouteDao
+import com.rpbritton.mapapp.core.data.db.RouteMapper
+import com.rpbritton.mapapp.core.data.db.RouteMapper.toDomain
+import com.rpbritton.mapapp.core.data.gpx.GpxCodec
+import com.rpbritton.mapapp.core.data.offline.OfflineScheduler
+import com.rpbritton.mapapp.core.data.overlay.OverlayRepository
+import com.rpbritton.mapapp.core.data.tiles.TileStore
+import com.rpbritton.mapapp.core.model.GpxTrack
+import com.rpbritton.mapapp.core.model.OfflineState
+import com.rpbritton.mapapp.core.model.Route
+import com.rpbritton.mapapp.core.model.RouteSourceKind
+import java.io.File
+import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+
+/**
+ * Single entry point for route files and their offline state.
+ *
+ * Route bytes are cached as plain `.gpx` files under `filesDir/gpx` (so "Share GPX" can hand the
+ * real file to another app); metadata lives in Room; offline pins live in [TileStore].
+ */
+class RouteRepository(
+    private val dao: RouteDao,
+    private val gpxDir: File,
+    private val tileStore: TileStore,
+    private val overlayRepository: OverlayRepository,
+    private val scheduler: OfflineScheduler,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val trackCache = LruCache<String, GpxTrack>(MAX_CACHED_TRACKS)
+
+    val routes: Flow<List<Route>> = dao.observeAll().map { entities -> entities.map { it.toDomain() } }
+
+    /**
+     * Imports a GPX file received through "Open with", Share or the system file picker. Identical
+     * bytes deduplicate to one route so reopening the same file keeps its offline state and id.
+     */
+    suspend fun importLocalFile(fileName: String, bytes: ByteArray): Route {
+        val id = "local-${sha256(bytes).take(16)}"
+        return importBytes(id = id, fileName = fileName, bytes = bytes, kind = RouteSourceKind.LOCAL_FILE)
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private suspend fun importBytes(
+        id: String,
+        fileName: String,
+        bytes: ByteArray,
+        kind: RouteSourceKind,
+    ): Route = withContext(io) {
+        dao.get(id)?.let { return@withContext it.toDomain() }
+        val fallbackName = fileName.substringBeforeLast('.').ifBlank { "Route" }
+        val parsed = GpxCodec.parse(bytes, fallbackName)
+        gpxDir.mkdirs()
+        val target = File(gpxDir, "$id.gpx")
+        target.writeBytes(bytes)
+        val entity = RouteMapper.entity(
+            id = id,
+            name = parsed.track.name ?: fallbackName,
+            description = parsed.track.description,
+            source = kind,
+            localPath = target.path,
+            bounds = parsed.bounds,
+            stats = parsed.stats,
+            profile = parsed.elevationProfile,
+            createdAtEpochMs = System.currentTimeMillis(),
+        )
+        dao.upsert(entity)
+        trackCache.put(id, parsed.track)
+        entity.toDomain()
+    }
+
+    /** Parsed track points for map rendering, parsed once and cached in memory. */
+    suspend fun loadTrack(routeId: String): GpxTrack? = withContext(io) {
+        trackCache.get(routeId)?.let { return@withContext it }
+        val entity = dao.get(routeId) ?: return@withContext null
+        val file = File(entity.localPath)
+        if (!file.exists()) return@withContext null
+        val parsed = runCatching { GpxCodec.parse(file.readBytes(), entity.name) }.getOrNull() ?: return@withContext null
+        trackCache.put(routeId, parsed.track)
+        parsed.track
+    }
+
+    /** File handed to other apps via ACTION_SEND. */
+    suspend fun gpxFile(routeId: String): File? = withContext(io) {
+        val entity = dao.get(routeId) ?: return@withContext null
+        File(entity.localPath).takeIf { it.exists() } ?: run {
+            val track = loadTrack(routeId) ?: return@withContext null
+            File(entity.localPath).apply {
+                parentFile?.mkdirs()
+                writeBytes(GpxCodec.normalizeForShare(track))
+            }
+        }
+    }
+
+    /**
+     * Turns offline caching on/off for a route.
+     *
+     * Enabling queues a WorkManager job and marks the route QUEUED. Disabling stops the job and
+     * immediately releases the route's tile pins (orphaned tiles are deleted, shared tiles remain)
+     * and cached hints; the worker's own cancellation cleanup is idempotent with this.
+     */
+    suspend fun setOffline(routeId: String, enabled: Boolean) = withContext(io) {
+        val entity = dao.get(routeId) ?: return@withContext
+        if (enabled) {
+            dao.setOffline(
+                id = routeId,
+                requested = true,
+                state = OfflineState.QUEUED.name,
+                progress = 0f,
+                bytes = 0,
+                tiles = 0,
+                error = null,
+            )
+            scheduler.enqueue(routeId)
+        } else {
+            dao.setOffline(
+                id = routeId,
+                requested = false,
+                state = OfflineState.NONE.name,
+                progress = null,
+                bytes = 0,
+                tiles = 0,
+                error = null,
+            )
+            scheduler.cancel(routeId)
+            tileStore.releaseRoute(routeId)
+            overlayRepository.deleteSegments(routeId)
+            dao.setHintsCached(routeId, false)
+        }
+    }
+
+    /**
+     * Cleans up pins left behind by routes that are not offline (crash/process death recovery).
+     * Call once at startup.
+     */
+    suspend fun reconcile() = withContext(io) {
+        for (entity in dao.getAll()) {
+            val state = OfflineState.entries.firstOrNull { it.name == entity.offlineState } ?: OfflineState.NONE
+            if (state == OfflineState.NONE || state == OfflineState.FAILED) {
+                tileStore.releaseRoute(entity.id)
+                overlayRepository.deleteSegments(entity.id)
+                if (entity.hintsCached) dao.setHintsCached(entity.id, false)
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_CACHED_TRACKS = 12
+    }
+}
