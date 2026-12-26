@@ -77,6 +77,18 @@ profiles:
           color_preset: blue
           opacity: 0.62
 
+      - id: heatmap-strava
+        kind: heatmap
+        title: Strava MTB heat
+        enabled: false
+        settings:
+          tile_url: "https://content-a.strava.com/identified/globalheat/sport_MountainBikeRide/hot/{z}/{x}/{y}.png?v=19"
+          url_key: strava-mtb
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: orange
+          opacity: 0.62
+
       - id: route
         kind: route
         title: Route
@@ -187,6 +199,18 @@ profiles:
           color_preset: blue
           opacity: 0.62
 
+      - id: heatmap-strava
+        kind: heatmap
+        title: Strava foot heat
+        enabled: false
+        settings:
+          tile_url: "https://content-a.strava.com/identified/globalheat/run/hot/{z}/{x}/{y}.png?v=19"
+          url_key: strava-foot
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: orange
+          opacity: 0.62
+
       - id: route
         kind: route
         title: Route
@@ -275,6 +299,18 @@ profiles:
           tile_url: "demo://heatmap/monthly/{z}/{x}/{y}.png"
           url_key: monthly
           color_preset: blue
+          opacity: 0.62
+
+      - id: heatmap-strava
+        kind: heatmap
+        title: Strava gravel heat
+        enabled: false
+        settings:
+          tile_url: "https://content-a.strava.com/identified/globalheat/sport_GravelRide/hot/{z}/{x}/{y}.png?v=19"
+          url_key: strava-gravel
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: orange
           opacity: 0.62
 
       - id: route

@@ -3,6 +3,7 @@ package com.rpbritton.mapapp.feature.map
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.rpbritton.mapapp.core.data.overlay.mergeCookieHeaders
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,17 +77,24 @@ fun OverlayLoginScreen(
                     overflow = TextOverflow.MiddleEllipsis,
                 )
             }
+            IconButton(onClick = { webView?.loadUrl(url) }) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Reload page")
+            }
             Button(
                 onClick = {
+                    val manager = CookieManager.getInstance()
                     val origin = cookieDomain?.takeIf { it.isNotBlank() }?.let { domain ->
                         if (domain.startsWith("http://") || domain.startsWith("https://")) domain else "https://$domain"
                     } ?: url
-                    val cookie = CookieManager.getInstance().getCookie(origin)?.takeIf { it.isNotBlank() }
-                        ?: CookieManager.getInstance().getCookie(url)
-                    if (cookie.isNullOrBlank()) {
-                        error = "No cookies found yet — finish signing in first, then tap Done."
+                    val cookie = mergeCookieHeaders(
+                        manager.getCookie(url),
+                        manager.getCookie(origin),
+                        webView?.url?.takeIf { it.isNotBlank() }?.let(manager::getCookie),
+                    )
+                    if (cookie.isBlank()) {
+                        error = "No cookies found yet — finish signing in, reload the page, then tap Done."
                     } else {
-                        CookieManager.getInstance().flush()
+                        manager.flush()
                         onCaptured(cookie)
                     }
                 },
@@ -109,7 +118,6 @@ fun OverlayLoginScreen(
                 WebView(ctx).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
-                    settings.userAgentString = settings.userAgentString + " map-app/0.1"
                     webViewClient = WebViewClient()
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -128,7 +136,7 @@ fun OverlayLoginScreen(
         )
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Text(
-                "Cookies stay on this device, encrypted with the Android Keystore. Sign in, tap Done, then return to the map.",
+                "Cookies stay on this device, encrypted with the Android Keystore. Sign in, reload the page if needed, then tap Done.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),

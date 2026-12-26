@@ -22,7 +22,10 @@ Kotlin branching in the UI.
       (`png` default or `mvt`), optional `color_preset` (key from `heatmap_presets`), and
       `opacity`. There are no provider objects and no fixed period enum: a user can name a layer
       `weekly` and set `tile_url: "https://example.com/weekly/{z}/{x}/{y}.png"` plus
-      `url_key: weekly`.
+      `url_key: weekly`. When `login_url` is present, the WebView page is also used as the
+      `Referer` and native tile requests use the WebView UA plus image/Sec-Fetch headers, with
+      per-session throttling. The bundled profiles include disabled Strava heatmap examples
+      (`heatmap-strava`) that require signing in at `https://www.strava.com/maps/global-heatmap`.
     - `segments`: translucent gray trail-segment lines with chevrons. Leave `segments_url` blank
       for the bundled demo GeoJSON, or set an HTTP(S) GeoJSON endpoint with optional
       `{bbox}` / `{west}` / `{south}` / `{east}` / `{north}` placeholders; optional `login_url`

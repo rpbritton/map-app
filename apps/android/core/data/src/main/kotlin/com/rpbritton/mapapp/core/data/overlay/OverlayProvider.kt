@@ -48,11 +48,29 @@ class GenericOverlayProvider(
     private val config: OverlayProviderConfig,
     private val cookies: CookieStore,
     private val http: OkHttpClient = defaultHttpClient(),
+    /** WebView user agent captured by the app; sent only for authenticated requests. */
+    private val userAgent: String? = null,
+    /** Minimum delay between outbound requests for this auth session. */
+    private val minRequestIntervalMs: Long = DEFAULT_MIN_REQUEST_INTERVAL_MS,
 ) : OverlayProvider {
     override val id: String get() = config.id
     override val name: String get() = config.name
 
     private val domain: String = config.resolvedCookieDomain()
+    private val authenticated: Boolean get() = !config.loginUrl.isNullOrBlank()
+    private val rateLock = Any()
+    private var nextRequestAtMs = 0L
+
+    private suspend fun waitForRateLimit() {
+        if (minRequestIntervalMs <= 0L) return
+        val waitMs = synchronized(rateLock) {
+            val now = System.currentTimeMillis()
+            val allowedAt = maxOf(now, nextRequestAtMs)
+            nextRequestAtMs = allowedAt + minRequestIntervalMs
+            allowedAt - now
+        }
+        if (waitMs > 0L) kotlinx.coroutines.delay(waitMs)
+    }
 
     override suspend fun fetchHeatmapTile(tileUrl: String, z: Int, x: Int, y: Int): ByteArray? {
         if (tileUrl.isBlank()) return null
@@ -62,7 +80,17 @@ class GenericOverlayProvider(
                     .replace("{z}", z.toString())
                     .replace("{x}", x.toString())
                     .replace("{y}", y.toString())
-                val request = Request.Builder().url(url).applyCookie().build()
+                waitForRateLimit()
+                val request = Request.Builder()
+                    .url(url)
+                    .browserHeaders(
+                        url = url,
+                        accept = "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+                        destination = "image",
+                        mode = "no-cors",
+                    )
+                    .applyCookie()
+                    .build()
                 http.newCall(request).execute().use { response ->
                     when {
                         response.code == 401 || response.code == 403 ->
@@ -88,7 +116,17 @@ class GenericOverlayProvider(
         val expanded = expandSegmentsUrl(url, bounds)
         return withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder().url(expanded).applyCookie().build()
+                waitForRateLimit()
+                val request = Request.Builder()
+                    .url(expanded)
+                    .browserHeaders(
+                        url = expanded,
+                        accept = "application/geo+json,application/json,*/*;q=0.8",
+                        destination = "empty",
+                        mode = "cors",
+                    )
+                    .applyCookie()
+                    .build()
                 http.newCall(request).execute().use { response ->
                     when {
                         response.code == 401 || response.code == 403 ->
@@ -113,10 +151,58 @@ class GenericOverlayProvider(
         return this
     }
 
+    /**
+     * Uses the same WebView session fingerprints for authenticated endpoints. Unauthenticated
+     * layers keep the honest OkHttp client identity (important for public tile services).
+     */
+    private fun Request.Builder.browserHeaders(
+        url: String,
+        accept: String,
+        destination: String,
+        mode: String,
+    ): Request.Builder {
+        if (!authenticated) return this
+        userAgent?.takeIf { it.isNotBlank() }?.let { header("User-Agent", it) }
+        header("Accept", accept)
+        header("Accept-Language", "en-US,en;q=0.9")
+        val login = config.loginUrl?.takeIf { it.isNotBlank() }
+        if (login != null) {
+            header("Referer", login)
+            val site = if (sameSite(url, login)) "same-site" else "cross-site"
+            header("Sec-Fetch-Site", site)
+            if (mode == "cors") {
+                originOf(login)?.takeIf { !sameHost(url, login) }?.let { header("Origin", it) }
+            }
+        }
+        header("Sec-Fetch-Dest", destination)
+        header("Sec-Fetch-Mode", mode)
+        return this
+    }
+
     companion object {
+        const val DEFAULT_MIN_REQUEST_INTERVAL_MS = 80L
+
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .followRedirects(true)
             .build()
+
+        private fun host(url: String): String = hostOfUrlTemplate(url).lowercase().trimEnd('.')
+
+        private fun sameHost(first: String, second: String): Boolean = host(first) == host(second)
+
+        private fun sameSite(first: String, second: String): Boolean {
+            fun site(url: String): String {
+                val labels = host(url).split('.').filter { it.isNotEmpty() }
+                return if (labels.size <= 2) labels.joinToString(".") else labels.takeLast(2).joinToString(".")
+            }
+            return site(first) == site(second)
+        }
+
+        private fun originOf(url: String): String? {
+            val scheme = url.substringBefore("://", missingDelimiterValue = "")
+            if (scheme.isBlank()) return null
+            return "$scheme://${host(url)}"
+        }
 
         /** Extracts the host from a URL template, tolerating `{z}/{x}/{y}` placeholders. */
         fun hostOf(urlTemplate: String): String = hostOfUrlTemplate(urlTemplate)

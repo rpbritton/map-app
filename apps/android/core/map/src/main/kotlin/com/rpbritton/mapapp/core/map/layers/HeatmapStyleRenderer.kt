@@ -33,7 +33,8 @@ object HeatmapStyleRenderer : MapLayerStyleRenderer {
                 },
             )
             put("minzoom", 10)
-            put("maxzoom", 17)
+            // Strava and the bundled mock tiles end at zoom 15; MapLibre overzooms them above that.
+            put("maxzoom", 15)
             put("tileSize", 256)
         }
         val presetKey = heatmap.colorPreset ?: context.profile.heatmapPresets.firstOrNull()?.key

@@ -37,11 +37,11 @@ class SportProfileCatalogTest {
     fun `mtb profile is a complete layer stack with inline heatmap configuration`() {
         val mtb = catalog.profile("mtb")
         assertThat(mtb.layers.map { it.id }).containsExactly(
-            "topo", "heatmap-yearly", "heatmap-monthly", "route", "trails",
+            "topo", "heatmap-yearly", "heatmap-monthly", "heatmap-strava", "route", "trails",
             "segments", "osm-direction-arrows", "water-sources",
         ).inOrder()
         assertThat(mtb.layers.map { it.kindKey }).containsExactly(
-            "topo", "heatmap", "heatmap", "route", "trails", "segments", "arrows", "pois",
+            "topo", "heatmap", "heatmap", "heatmap", "route", "trails", "segments", "arrows", "pois",
         ).inOrder()
         assertThat(mtb.layers.first { it.id == "route" }.config).isEqualTo(
             RouteLayerConfig(opacity = 0.82, showArrows = true),
@@ -77,11 +77,24 @@ class SportProfileCatalogTest {
                 dedupe = true,
             ),
         )
-        assertThat(mtb.layers.filter { !it.enabled }.map { it.id }).containsExactly("heatmap-yearly", "heatmap-monthly")
+        val strava = mtb.layers.first { it.id == "heatmap-strava" }.config as HeatmapLayerConfig
+        assertThat(strava.tileUrl).isEqualTo(
+            "https://content-a.strava.com/identified/globalheat/sport_MountainBikeRide/hot/{z}/{x}/{y}.png?v=19",
+        )
+        assertThat(strava.loginUrl).isEqualTo("https://www.strava.com/maps/global-heatmap")
+        assertThat(strava.cookieDomain).isEqualTo("strava.com")
+        assertThat(strava.colorPreset).isEqualTo("orange")
+        assertThat(mtb.layers.filter { !it.enabled }.map { it.id })
+            .containsExactly("heatmap-yearly", "heatmap-monthly", "heatmap-strava")
         val yearly = mtb.layers.first { it.id == "heatmap-yearly" }.config as HeatmapLayerConfig
         assertThat(yearly.loginUrl).isNull()
         assertThat(yearly.cookieDomain).isNull()
         assertThat(yearly.tileFormat).isEqualTo(TileFormat.PNG)
+        val sharedAuth = catalog.profiles.flatMap { profile ->
+            profile.layers.mapNotNull { (it.config as? HeatmapLayerConfig)?.takeIf { config -> config.cookieDomain == "strava.com" } }
+        }
+        assertThat(sharedAuth).hasSize(3)
+        assertThat(sharedAuth.map { heatmapAuthProviderId(it.loginUrl, it.cookieDomain) }.distinct()).hasSize(1)
         assertThat(mtb.heatmapPresets.map { it.key })
             .containsExactly("orange", "blue", "purple", "sunset", "pink", "contrast").inOrder()
         assertThat(mtb.heatmapPresets.first().colors).hasSize(3)

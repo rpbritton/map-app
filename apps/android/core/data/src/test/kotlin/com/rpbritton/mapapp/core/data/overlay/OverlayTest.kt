@@ -143,7 +143,45 @@ class OverlayProviderTest {
         GenericOverlayProvider(config(), cookies, http).fetchHeatmapTile(tileUrl("weekly"), 1, 2, 3)
         val request = server.takeRequest()
         assertThat(request.getHeader("Cookie")).isNull()
+        assertThat(request.getHeader("Referer")).isNull()
         assertThat(request.path).isEqualTo("/heatmap/weekly/1/2/3.png")
+    }
+
+    @Test
+    fun `authenticated requests use the webview session headers`() = runTest {
+        val loginUrl = "http://127.0.0.1:${server.port}/maps/global-heatmap"
+        server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(byteArrayOf(1))))
+        cookies.save("127.0.0.1", "_strava_idcf=id; CloudFront-Signature=sig")
+
+        val provider = GenericOverlayProvider(
+            config = config(loginUrl = loginUrl, cookieDomain = "127.0.0.1"),
+            cookies = cookies,
+            http = http,
+            userAgent = "TestWebView/1.0",
+            minRequestIntervalMs = 0L,
+        )
+        provider.fetchHeatmapTile(tileUrl("weekly"), 14, 8625, 10625)
+        val request = server.takeRequest()
+        assertThat(request.getHeader("User-Agent")).isEqualTo("TestWebView/1.0")
+        assertThat(request.getHeader("Referer")).isEqualTo(loginUrl)
+        assertThat(request.getHeader("Accept")).contains("image/*")
+        assertThat(request.getHeader("Accept-Language")).startsWith("en-US")
+        assertThat(request.getHeader("Sec-Fetch-Site")).isEqualTo("same-site")
+        assertThat(request.getHeader("Sec-Fetch-Dest")).isEqualTo("image")
+        assertThat(request.getHeader("Sec-Fetch-Mode")).isEqualTo("no-cors")
+        assertThat(request.getHeader("Cookie")).isEqualTo("_strava_idcf=id; CloudFront-Signature=sig")
+    }
+
+    @Test
+    fun `merges duplicate cookies with later values winning`() {
+        assertThat(
+            mergeCookieHeaders(
+                "a=1; b=2",
+                "b=3; _strava_idcf=xyz",
+                " ; malformed ; x=1; _strava_idcf=fresh",
+            ),
+        ).isEqualTo("a=1; b=3; _strava_idcf=fresh; x=1")
+        assertThat(mergeCookieHeaders(null, "  ")).isEmpty()
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.rpbritton.mapapp.core.data.overlay
 
 import android.content.Context
+import android.webkit.WebSettings
 import com.rpbritton.mapapp.core.data.tiles.OverlayTileSource
 import com.rpbritton.mapapp.core.data.tiles.OverlayTileSourceProvider
 import com.rpbritton.mapapp.core.model.GeoBounds
@@ -39,6 +40,9 @@ class OverlayRepository(
 ) {
     private val appContext = context.applicationContext
     private val defaultDemo = DemoOverlayProvider(appContext)
+    private val browserUserAgent: String? by lazy {
+        runCatching { WebSettings.getDefaultUserAgent(appContext) }.getOrNull()
+    }
 
     @Volatile private var sources: Map<String, OverlayTileSource> = emptyMap()
 
@@ -78,7 +82,7 @@ class OverlayRepository(
                     id = providerId ?: TileCatalog.DIRECT_PROVIDER,
                     name = "Direct URL",
                 )
-                GenericOverlayProvider(authConfig, cookies, http)
+                GenericOverlayProvider(authConfig, cookies, http, browserUserAgent)
             }
             val format = if (isDemo) TileFormat.PNG else spec.tileFormat
             val sourceKey = TileCatalog.overlaySource(providerId, spec.urlKey, tileUrl)
@@ -164,7 +168,7 @@ class OverlayRepository(
                 segmentsUrl = url,
                 cookieDomain = domain,
             )
-            GenericOverlayProvider(authConfig.copy(segmentsUrl = url), cookies, http)
+            GenericOverlayProvider(authConfig.copy(segmentsUrl = url), cookies, http, browserUserAgent)
         }
         return try {
             provider.fetchSegments(bounds)
