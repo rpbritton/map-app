@@ -552,19 +552,9 @@
       }
     },
     {
-      "id": "heatmap-weekly-raster",
+      "id": "raster-overlay",
       "type": "raster",
-      "source": "heatmap-weekly",
-      "minzoom": 10,
-      "paint": {
-        "raster-opacity": 0.62,
-        "raster-fade-duration": 0
-      }
-    },
-    {
-      "id": "heatmap-yearly-raster",
-      "type": "raster",
-      "source": "heatmap-yearly",
+      "source": "__RASTER__",
       "minzoom": 10,
       "paint": {
         "raster-opacity": 0.62,

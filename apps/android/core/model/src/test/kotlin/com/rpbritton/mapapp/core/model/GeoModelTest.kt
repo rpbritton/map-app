@@ -93,7 +93,7 @@ class GeoModelTest {
         assertThat(TileCatalog.offlineZoomRanges[TileCatalog.SOURCE_BASE]).isEqualTo(10..15)
         assertThat(TileCatalog.offlineZoomRanges[TileCatalog.SOURCE_TERRAIN]).isEqualTo(9..13)
         assertThat(TileCatalog.offlineZoomRanges[TileCatalog.SOURCE_CONTOURS]).isEqualTo(11..14)
-        assertThat(TileCatalog.isOverlay(TileCatalog.overlaySource("abc", "weekly", "https://example.com/{z}/{x}/{y}.png"))).isTrue()
+        assertThat(TileCatalog.isOverlay(TileCatalog.overlaySource("abc", "https://example.com/{z}/{x}/{y}.png"))).isTrue()
         assertThat(TileCatalog.isOverlay(spec.ranges.first().source)).isFalse()
     }
 

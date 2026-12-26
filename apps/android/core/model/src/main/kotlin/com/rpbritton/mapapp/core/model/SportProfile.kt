@@ -1,9 +1,9 @@
 package com.rpbritton.mapapp.core.model
 
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
-import com.rpbritton.mapapp.core.model.layer.MapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.MapLayerTypes
+import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 
 /**
  * A data-driven sport profile: trail colour interpretation, legends and default map-layer stack.
@@ -18,8 +18,14 @@ data class SportProfile(
     val mapHint: String = "",
     val legends: List<SportLegend> = emptyList(),
     val layers: List<MapLayerInstance> = emptyList(),
-    /** Strava-like heatmap colour presets defined by this profile YAML. */
-    val heatmapPresets: List<HeatmapPreset> = HeatmapPresets.DEFAULTS,
+    /** Raster colour presets defined by this profile YAML. */
+    val rasterPresets: List<RasterColorPreset> = RasterColorPresets.DEFAULTS,
+    /** Map theme, terrain tuning and map colours (`map:`). */
+    val mapTheme: MapThemeConfig = MapThemeConfig(),
+    /** Offline corridor defaults (`offline:`). */
+    val offline: ProfileOfflineConfig = ProfileOfflineConfig(),
+    /** Selectable POI categories (`poi_categories:`), mapping OSM kinds to icons/colours. */
+    val poiCategories: List<PoiCategoryDef> = PoiCategories.defaults,
 )
 
 data class SportLegend(
@@ -34,6 +40,10 @@ data class TrailGrade(
     val label: String,
     val colorHex: String,
     val description: String,
+    /** Raw tile attribute value for non-numeric legends (for example `track` in class legends). */
+    val value: String? = null,
+    /** Optional darker label colour; defaults to [colorHex]. */
+    val labelColorHex: String? = null,
 )
 
 /** One colour/label class in a local difficulty scale (e.g. US "Blue · Intermediate"). */
@@ -141,27 +151,31 @@ class SportProfileCatalog(
         private val colorPattern = Regex("^#[0-9A-Fa-f]{6}$")
         private val profileKeyPattern = Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
 
-        /** Key stored in settings before any profile has been chosen. */
-        const val DEFAULT_KEY = "mtb"
         const val AUTO_MAPPING_KEY = "auto"
         const val DEFAULT_MAPPING_KEY = "global"
 
         /**
          * Parses the single profiles file (`profiles:` list) or a standalone profile document.
-         * Top-level `heatmap_presets` are shared defaults; a profile may declare its own.
+         * Top-level `raster_presets` are shared defaults; a profile may declare its own.
          */
         fun parseYaml(profilesYaml: String, difficultyMappingsYaml: String = ""): SportProfileCatalog {
             require(profilesYaml.isNotBlank()) { "At least one profile YAML is required" }
             val root = loadYamlMap(profilesYaml)
-            val sharedPresets = root.optList("heatmap_presets")
+            val sharedPresetNodes = root.optList("raster_presets").ifEmpty { root.optList("heatmap_presets") }
+            val sharedPresets = sharedPresetNodes
                 .takeIf { it.isNotEmpty() }
-                ?.map { parseHeatmapPreset(it) }
-                ?: HeatmapPresets.DEFAULTS
+                ?.map { parseRasterPreset(it) }
+                ?: RasterColorPresets.DEFAULTS
+            val sharedPoiNodes = root.optList("poi_categories")
+            val sharedPoiCategories = sharedPoiNodes
+                .takeIf { it.isNotEmpty() }
+                ?.map { parsePoiCategory(it) }
+                ?: PoiCategories.defaults
             val profileNodes = root.optList("profiles")
             val docs = if (profileNodes.isNotEmpty()) {
-                profileNodes.map { parseProfileDoc(asYamlMap(it, "profile"), sharedPresets) }
+                profileNodes.map { parseProfileDoc(asYamlMap(it, "profile"), sharedPresets, sharedPoiCategories) }
             } else {
-                listOf(parseProfileDoc(root, sharedPresets))
+                listOf(parseProfileDoc(root, sharedPresets, sharedPoiCategories))
             }
             val topDefault = (root.raw["default"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
             val defaults = docs.filter { it.isDefault }
@@ -179,11 +193,19 @@ class SportProfileCatalog(
 
         private class MappingsDoc(val defaultKey: String, val mappings: List<DifficultyMapping>)
 
-        private fun parseProfileDoc(root: YamlMap, sharedPresets: List<HeatmapPreset>): ProfileDoc {
-            val presets = root.optList("heatmap_presets")
+        private fun parseProfileDoc(
+            root: YamlMap,
+            sharedPresets: List<RasterColorPreset>,
+            sharedPoiCategories: List<PoiCategoryDef>,
+        ): ProfileDoc {
+            val presets = root.optList("raster_presets").ifEmpty { root.optList("heatmap_presets") }
                 .takeIf { it.isNotEmpty() }
-                ?.map { parseHeatmapPreset(it) }
+                ?.map { parseRasterPreset(it) }
                 ?: sharedPresets
+            val poiCategories = root.optList("poi_categories")
+                .takeIf { it.isNotEmpty() }
+                ?.map { parsePoiCategory(it) }
+                ?: sharedPoiCategories
             val profile = SportProfile(
                 key = root.str("key"),
                 title = root.str("title"),
@@ -192,9 +214,70 @@ class SportProfileCatalog(
                 mapHint = root.optStr("map_hint").orEmpty(),
                 legends = root.optList("legends").map { parseLegend(it) },
                 layers = root.optList("layers").map { parseLayer(it) },
-                heatmapPresets = presets,
+                rasterPresets = presets,
+                mapTheme = root.optMap("map").takeIf { it.raw.isNotEmpty() }?.let(::parseMapTheme) ?: MapThemeConfig(),
+                offline = root.optMap("offline").takeIf { it.raw.isNotEmpty() }?.let(::parseOfflineConfig) ?: ProfileOfflineConfig(),
+                poiCategories = poiCategories,
             )
             return ProfileDoc(profile, root.optBool("default") ?: false)
+        }
+
+        private fun parseMapTheme(map: YamlMap): MapThemeConfig = MapThemeConfig(
+            baseStyleAsset = map.optStr("base_style") ?: "map_style/base.json",
+            spriteName = map.optStr("sprite") ?: "mapapp",
+            selectedTrailOpacity = (map.optNumber("selected_trail_opacity") ?: 0.38).toDouble(),
+            selectedTrailWidthScale = (map.optNumber("selected_trail_width_scale") ?: 1.0).toDouble(),
+            waypointIconOverrides = map.optMap("waypoint_icons").raw.mapValues { (_, value) -> value?.toString()?.trim().orEmpty() }
+                .filterValues { it.isNotEmpty() },
+            hillshadeFlat = (map.optNumber("hillshade_flat") ?: 0.12).toFloat(),
+            hillshadeTilted = (map.optNumber("hillshade_tilted") ?: 0.46).toFloat(),
+            hillshadeReferenceTilt = (map.optNumber("hillshade_reference_tilt") ?: 55).toFloat(),
+            maxTilt = (map.optNumber("max_tilt") ?: 58).toFloat(),
+            userLocationColor = map.optStr("user_location_color") ?: "#1E6C88",
+            scrubMarkerColor = map.optStr("scrub_marker_color") ?: "#FFB300",
+            trailAccessColor = map.optStr("trail_access_color") ?: "#854E85",
+            trailAccessLabelColor = map.optStr("trail_access_label_color") ?: "#6B3D6D",
+            trailNeutralColor = map.optStr("trail_neutral_color") ?: "#9AA3AA",
+            trailNeutralLabelColor = map.optStr("trail_neutral_label_color") ?: "#6F7480",
+            trailFallbackColor = map.optStr("trail_fallback_color") ?: "#6B7280",
+            waypointColor = map.optStr("waypoint_color") ?: "#D6336C",
+            waypointStrokeColor = map.optStr("waypoint_stroke_color") ?: "#A61E56",
+            previewBackgroundColor = map.optStr("preview_background_color") ?: "#E9F0E5",
+            previewContourColor = map.optStr("preview_contour_color") ?: "#D6E2D1",
+            routeStartColor = map.optStr("route_start_color") ?: "#2E6B3E",
+            routeEndColor = map.optStr("route_end_color") ?: "#B25A1C",
+        )
+
+        private fun parseOfflineConfig(map: YamlMap): ProfileOfflineConfig = ProfileOfflineConfig(
+            bufferMinKm = map.optNumber("buffer_min_km")?.toInt() ?: 2,
+            bufferMaxKm = map.optNumber("buffer_max_km")?.toInt() ?: 5,
+            bufferDefaultKm = map.optNumber("buffer_default_km")?.toInt() ?: 3,
+            baseMinZoom = map.optNumber("base_min_zoom")?.toInt() ?: 10,
+            baseMaxZoom = map.optNumber("base_max_zoom")?.toInt() ?: 15,
+            terrainMinZoom = map.optNumber("terrain_min_zoom")?.toInt() ?: 9,
+            terrainMaxZoom = map.optNumber("terrain_max_zoom")?.toInt() ?: 13,
+            contoursMinZoom = map.optNumber("contours_min_zoom")?.toInt() ?: 11,
+            contoursMaxZoom = map.optNumber("contours_max_zoom")?.toInt() ?: 14,
+            estimatedBaseBytes = map.optNumber("estimated_base_bytes")?.toInt() ?: 7_500,
+            estimatedTerrainBytes = map.optNumber("estimated_terrain_bytes")?.toInt() ?: 140_000,
+            estimatedContoursBytes = map.optNumber("estimated_contours_bytes")?.toInt() ?: 35_000,
+            estimatedOverlayBytes = map.optNumber("estimated_overlay_bytes")?.toInt() ?: 25_000,
+        )
+
+        private fun parsePoiCategory(raw: Any?): PoiCategoryDef {
+            val map = asYamlMap(raw, "poi category")
+            val key = map.str("key").trim().lowercase()
+            val kinds = map.optList("kinds").map { it?.toString()?.trim()?.lowercase() ?: error("Null POI kind") }
+                .ifEmpty { listOf(key) }
+            val icon = (map.optStr("icon") ?: map.optStr("key") ?: PoiLayerConfig.ICON_POI).lowercase()
+            val color = (map.optStr("color") ?: PoiLayerConfig.DEFAULT_COLORS[key] ?: PoiLayerConfig.DEFAULT_COLOR).trim()
+            return PoiCategoryDef(
+                key = key,
+                title = map.optStr("title") ?: key.replace('_', ' '),
+                kinds = kinds,
+                icon = icon,
+                color = color,
+            )
         }
 
         private fun parseLayer(raw: Any?): MapLayerInstance {
@@ -210,15 +293,23 @@ class SportProfileCatalog(
             )
         }
 
-        private fun parseHeatmapPreset(raw: Any?): HeatmapPreset {
-            val map = asYamlMap(raw, "heatmap preset")
-            return HeatmapPreset(
+        private fun parseRasterPreset(raw: Any?): RasterColorPreset {
+            val map = asYamlMap(raw, "raster preset")
+            return RasterColorPreset(
                 key = map.str("key"),
                 title = map.str("title"),
                 colors = map.optList("colors").map { it?.toString()?.trim().orEmpty() },
                 hueRotate = (map.optNumber("hue_rotate") ?: 0).toDouble(),
                 saturation = (map.optNumber("saturation") ?: 0).toDouble(),
                 contrast = (map.optNumber("contrast") ?: 0).toDouble(),
+                gradient = map.optList("gradient").map { stopRaw ->
+                    val stop = asYamlMap(stopRaw, "raster gradient stop")
+                    RasterColorStop(
+                        offset = stop.number("offset").toDouble(),
+                        colorHex = stop.str("color"),
+                        alpha = (stop.optNumber("alpha") ?: 1).toDouble(),
+                    )
+                },
             )
         }
 
@@ -234,6 +325,8 @@ class SportProfileCatalog(
                         label = g.str("label"),
                         colorHex = g.str("color_hex"),
                         description = g.optStr("description").orEmpty(),
+                        value = g.optStr("value"),
+                        labelColorHex = g.optStr("label_color_hex"),
                     )
                 },
             )
@@ -322,6 +415,66 @@ class SportProfileCatalog(
             )
         }
 
+        private fun validateMapTheme(profile: SportProfile) {
+            val theme = profile.mapTheme
+            require(theme.baseStyleAsset.isNotBlank()) { "Profile '${profile.key}' map.base_style must not be blank" }
+            require(theme.spriteName.isNotBlank()) { "Profile '${profile.key}' map.sprite must not be blank" }
+            require(theme.selectedTrailOpacity in 0.0..1.0) {
+                "Profile '${profile.key}' map.selected_trail_opacity must be 0..1"
+            }
+            require(theme.selectedTrailWidthScale in 0.25..4.0) {
+                "Profile '${profile.key}' map.selected_trail_width_scale must be 0.25..4"
+            }
+            theme.waypointIconOverrides.forEach { (key, icon) ->
+                require(key.isNotBlank() && icon.isNotBlank()) {
+                    "Profile '${profile.key}' map.waypoint_icons must map non-blank keys to non-blank icons"
+                }
+            }
+            val colors = listOf(
+                "user_location_color" to theme.userLocationColor,
+                "scrub_marker_color" to theme.scrubMarkerColor,
+                "trail_access_color" to theme.trailAccessColor,
+                "trail_access_label_color" to theme.trailAccessLabelColor,
+                "trail_neutral_color" to theme.trailNeutralColor,
+                "trail_neutral_label_color" to theme.trailNeutralLabelColor,
+                "trail_fallback_color" to theme.trailFallbackColor,
+                "waypoint_color" to theme.waypointColor,
+                "waypoint_stroke_color" to theme.waypointStrokeColor,
+                "preview_background_color" to theme.previewBackgroundColor,
+                "preview_contour_color" to theme.previewContourColor,
+                "route_start_color" to theme.routeStartColor,
+                "route_end_color" to theme.routeEndColor,
+            )
+            colors.forEach { (name, hex) ->
+                require(colorPattern.matches(hex)) { "Profile '${profile.key}' map.$name has invalid colour '$hex'" }
+            }
+            require(theme.hillshadeReferenceTilt > 0f && theme.hillshadeReferenceTilt <= 90f) {
+                "Profile '${profile.key}' map.hillshade_reference_tilt must be 0..90"
+            }
+            require(theme.maxTilt in 0f..60f) { "Profile '${profile.key}' map.max_tilt must be 0..60" }
+            require(theme.hillshadeFlat in 0f..1f && theme.hillshadeTilted in 0f..1f) {
+                "Profile '${profile.key}' hillshade values must be 0..1"
+            }
+        }
+
+        private fun validateOffline(offline: ProfileOfflineConfig) {
+            require(offline.bufferMinKm >= 0 && offline.bufferMaxKm >= offline.bufferMinKm &&
+                offline.bufferDefaultKm in offline.bufferMinKm..offline.bufferMaxKm) {
+                "Profile offline buffer range is invalid"
+            }
+            fun validRange(min: Int, max: Int, name: String) =
+                require(min in 0..22 && max in 0..22 && min <= max) { "Profile offline $name zoom range is invalid" }
+            validRange(offline.baseMinZoom, offline.baseMaxZoom, "base")
+            validRange(offline.terrainMinZoom, offline.terrainMaxZoom, "terrain")
+            validRange(offline.contoursMinZoom, offline.contoursMaxZoom, "contours")
+            require(
+                offline.estimatedBaseBytes >= 0 && offline.estimatedTerrainBytes >= 0 &&
+                    offline.estimatedContoursBytes >= 0 && offline.estimatedOverlayBytes >= 0,
+            ) {
+                "Profile offline size estimates must be non-negative"
+            }
+        }
+
         private fun validate(profile: SportProfile) {
             require(profile.key.isNotBlank()) { "Sport profile key must not be blank" }
             require(profile.key.matches(profileKeyPattern)) {
@@ -335,29 +488,75 @@ class SportProfileCatalog(
                 require(layer.title.isNotBlank()) { "Layer '${layer.id}' in '${profile.key}' needs a title" }
                 MapLayerTypes.validate(layer)
             }
-            val presetKeys = profile.heatmapPresets.map { it.key }
+            val presetKeys = profile.rasterPresets.map { it.key }
             require(presetKeys.size == presetKeys.toSet().size) {
-                "Duplicate heatmap preset keys in profile '${profile.key}'"
+                "Duplicate raster preset keys in profile '${profile.key}'"
             }
-            profile.heatmapPresets.forEach { preset ->
-                require(preset.key.isNotBlank()) { "Heatmap preset in '${profile.key}' needs a key" }
-                require(preset.title.isNotBlank()) { "Heatmap preset '${preset.key}' needs a title" }
-                require(preset.colors.isNotEmpty()) { "Heatmap preset '${preset.key}' needs at least one colour" }
+            profile.rasterPresets.forEach { preset ->
+                require(preset.key.isNotBlank()) { "Raster preset in '${profile.key}' needs a key" }
+                require(preset.title.isNotBlank()) { "Raster preset '${preset.key}' needs a title" }
+                require(preset.colors.isNotEmpty()) { "Raster preset '${preset.key}' needs at least one colour" }
                 preset.colors.forEach { hex ->
-                    require(colorPattern.matches(hex)) { "Heatmap preset '${preset.key}' has invalid colour '$hex'" }
+                    require(colorPattern.matches(hex)) { "Raster preset '${preset.key}' has invalid colour '$hex'" }
                 }
-                require(preset.hueRotate in 0.0..360.0) { "Heatmap preset '${preset.key}' hue_rotate must be 0..360" }
-                require(preset.saturation in -1.0..1.0) { "Heatmap preset '${preset.key}' saturation must be -1..1" }
-                require(preset.contrast in -1.0..1.0) { "Heatmap preset '${preset.key}' contrast must be -1..1" }
-            }
-            profile.layers.forEach { layer ->
-                val config = layer.config as? HeatmapLayerConfig ?: return@forEach
-                config.colorPreset?.let { key ->
-                    require(key in presetKeys) {
-                        "Heatmap layer '${layer.id}' references unknown color_preset '$key'"
+                require(preset.hueRotate in 0.0..360.0) { "Raster preset '${preset.key}' hue_rotate must be 0..360" }
+                require(preset.saturation in -1.0..1.0) { "Raster preset '${preset.key}' saturation must be -1..1" }
+                require(preset.contrast in -1.0..1.0) { "Raster preset '${preset.key}' contrast must be -1..1" }
+                if (preset.gradient.isNotEmpty()) {
+                    require(preset.gradient.size >= 2) {
+                        "Raster preset '${preset.key}' gradient needs at least two stops"
+                    }
+                    require(preset.gradient.zipWithNext().all { (a, b) -> a.offset < b.offset }) {
+                        "Raster preset '${preset.key}' gradient stops must be in ascending offset order"
+                    }
+                    preset.gradient.forEach { stop ->
+                        require(stop.offset in 0.0..1.0) {
+                            "Raster preset '${preset.key}' gradient offset must be 0..1"
+                        }
+                        require(colorPattern.matches(stop.colorHex)) {
+                            "Raster preset '${preset.key}' has invalid gradient colour '${stop.colorHex}'"
+                        }
+                        require(stop.alpha in 0.0..1.0) {
+                            "Raster preset '${preset.key}' gradient alpha must be 0..1"
+                        }
                     }
                 }
             }
+            profile.layers.forEach { layer ->
+                val config = layer.config as? RasterLayerConfig ?: return@forEach
+                config.colorPreset?.let { key ->
+                    require(key in presetKeys) {
+                        "Raster layer '${layer.id}' references unknown color_preset '$key'"
+                    }
+                }
+            }
+            val poiCategoryKeys = profile.poiCategories.map { it.key }
+            require(poiCategoryKeys.size == poiCategoryKeys.toSet().size) {
+                "Duplicate POI category keys in profile '${profile.key}'"
+            }
+            profile.poiCategories.forEach { category ->
+                require(category.key.isNotBlank()) { "POI category in '${profile.key}' needs a key" }
+                require(category.title.isNotBlank()) { "POI category '${category.key}' needs a title" }
+                require(category.kinds.isNotEmpty() && category.kinds.all { it.isNotBlank() }) {
+                    "POI category '${category.key}' needs non-blank kinds"
+                }
+                require(category.icon in PoiLayerConfig.ICON_KEYS) {
+                    "POI category '${category.key}' has unknown icon '${category.icon}'"
+                }
+                require(colorPattern.matches(category.color)) {
+                    "POI category '${category.key}' has invalid color '${category.color}'"
+                }
+            }
+            profile.layers.forEach { layer ->
+                val config = layer.config as? PoiLayerConfig ?: return@forEach
+                config.categories.forEach { category ->
+                    require(category in poiCategoryKeys) {
+                        "POI layer '${layer.id}' references unknown category '$category'"
+                    }
+                }
+            }
+            validateMapTheme(profile)
+            validateOffline(profile.offline)
             profile.legends.forEach { legend ->
                 require(legend.title.isNotBlank()) { "Sport profile '${profile.key}' has a legend without a title" }
                 require(legend.attribute.isNotBlank()) { "Legend '${legend.title}' needs an attribute" }
@@ -365,6 +564,9 @@ class SportProfileCatalog(
                 legend.grades.forEach { grade ->
                     require(grade.label.isNotBlank()) { "Grade ${grade.level} in '${legend.title}' needs a label" }
                     require(colorPattern.matches(grade.colorHex)) { "Grade '${grade.label}' has invalid color '${grade.colorHex}'" }
+                    grade.labelColorHex?.let {
+                        require(colorPattern.matches(it)) { "Grade '${grade.label}' has invalid label_color_hex '$it'" }
+                    }
                 }
             }
         }

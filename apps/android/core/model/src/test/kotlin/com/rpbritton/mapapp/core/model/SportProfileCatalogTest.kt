@@ -2,9 +2,9 @@ package com.rpbritton.mapapp.core.model
 
 import com.google.common.truth.Truth.assertThat
 import com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
@@ -34,14 +34,14 @@ class SportProfileCatalogTest {
     }
 
     @Test
-    fun `mtb profile is a complete layer stack with inline heatmap configuration`() {
+    fun `mtb profile is a complete layer stack with live raster and POI configuration`() {
         val mtb = catalog.profile("mtb")
         assertThat(mtb.layers.map { it.id }).containsExactly(
-            "topo", "heatmap-yearly", "heatmap-monthly", "heatmap-strava", "route", "trails",
+            "topo", "strava-yearly", "strava-weekly", "route", "trails",
             "segments", "osm-direction-arrows", "water-sources",
         ).inOrder()
         assertThat(mtb.layers.map { it.kindKey }).containsExactly(
-            "topo", "heatmap", "heatmap", "heatmap", "route", "trails", "segments", "arrows", "pois",
+            "topo", "raster", "raster", "route", "trails", "segments", "arrows", "pois",
         ).inOrder()
         assertThat(mtb.layers.first { it.id == "route" }.config).isEqualTo(
             RouteLayerConfig(opacity = 0.82, showArrows = true),
@@ -50,22 +50,11 @@ class SportProfileCatalogTest {
             TrailsLayerConfig(styleAsset = "map_style/profile_mtb.json", showLabels = true),
         )
         assertThat(mtb.layers.first { it.id == "water-sources" }.config).isEqualTo(
-            PoiLayerConfig(categories = listOf("water"), showLabels = true),
-        )
-        assertThat(mtb.layers.first { it.id == "heatmap-yearly" }.config).isEqualTo(
-            HeatmapLayerConfig(
-                tileUrl = "demo://heatmap/yearly/{z}/{x}/{y}.png",
-                urlKey = "yearly",
-                opacity = 0.62,
-                colorPreset = "orange",
-            ),
-        )
-        assertThat(mtb.layers.first { it.id == "heatmap-monthly" }.config).isEqualTo(
-            HeatmapLayerConfig(
-                tileUrl = "demo://heatmap/monthly/{z}/{x}/{y}.png",
-                urlKey = "monthly",
-                opacity = 0.62,
-                colorPreset = "blue",
+            PoiLayerConfig(
+                categories = listOf("water"),
+                icon = "water",
+                color = "#0F7FA8",
+                showLabels = true,
             ),
         )
         assertThat(mtb.layers.first { it.id == "segments" }.config).isEqualTo(
@@ -75,30 +64,38 @@ class SportProfileCatalogTest {
                 spacingPx = 65,
                 cleanup = true,
                 dedupe = true,
+                defaultBounds = listOf(-70.38, 43.70, -70.24, 43.81),
             ),
         )
-        val strava = mtb.layers.first { it.id == "heatmap-strava" }.config as HeatmapLayerConfig
-        assertThat(strava.tileUrl).isEqualTo(
+        val yearly = mtb.layers.first { it.id == "strava-yearly" }.config as RasterLayerConfig
+        assertThat(yearly.tileUrl).isEqualTo(
             "https://content-a.strava.com/identified/globalheat/sport_MountainBikeRide/hot/{z}/{x}/{y}.png?v=19",
         )
-        assertThat(strava.loginUrl).isEqualTo("https://www.strava.com/maps/global-heatmap")
-        assertThat(strava.cookieDomain).isEqualTo("strava.com")
-        assertThat(strava.colorPreset).isEqualTo("orange")
-        assertThat(mtb.layers.filter { !it.enabled }.map { it.id })
-            .containsExactly("heatmap-yearly", "heatmap-monthly", "heatmap-strava")
-        val yearly = mtb.layers.first { it.id == "heatmap-yearly" }.config as HeatmapLayerConfig
-        assertThat(yearly.loginUrl).isNull()
-        assertThat(yearly.cookieDomain).isNull()
+        assertThat(yearly.loginUrl).isEqualTo("https://www.strava.com/maps/global-heatmap")
+        assertThat(yearly.cookieDomain).isEqualTo("strava.com")
+        assertThat(yearly.colorPreset).isEqualTo("orange")
         assertThat(yearly.tileFormat).isEqualTo(TileFormat.PNG)
+        val weekly = mtb.layers.first { it.id == "strava-weekly" }.config as RasterLayerConfig
+        assertThat(weekly.tileUrl).isEqualTo(
+            "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_MountainBikeRide&format=png&colormap=grayscale&missing=empty",
+        )
+        assertThat(weekly.colorPreset).isEqualTo("weekly")
+        assertThat(mtb.layers.filter { !it.enabled }.map { it.id })
+            .containsExactly("strava-yearly", "strava-weekly")
+        assertThat(mtb.layers.none { (it.config as? RasterLayerConfig)?.tileUrl?.startsWith("demo://") == true }).isTrue()
         val sharedAuth = catalog.profiles.flatMap { profile ->
-            profile.layers.mapNotNull { (it.config as? HeatmapLayerConfig)?.takeIf { config -> config.cookieDomain == "strava.com" } }
+            profile.layers.mapNotNull { (it.config as? RasterLayerConfig)?.takeIf { config -> config.cookieDomain == "strava.com" } }
         }
-        assertThat(sharedAuth).hasSize(3)
+        assertThat(sharedAuth).hasSize(6)
         assertThat(sharedAuth.map { heatmapAuthProviderId(it.loginUrl, it.cookieDomain) }.distinct()).hasSize(1)
-        assertThat(mtb.heatmapPresets.map { it.key })
-            .containsExactly("orange", "blue", "purple", "sunset", "pink", "contrast").inOrder()
-        assertThat(mtb.heatmapPresets.first().colors).hasSize(3)
-        assertThat(mtb.heatmapPresets.first().hueRotate).isEqualTo(0.0)
+        assertThat(mtb.rasterPresets.map { it.key })
+            .containsExactly("orange", "blue", "purple", "sunset", "pink", "contrast", "weekly").inOrder()
+        assertThat(mtb.rasterPresets.first().colors).hasSize(3)
+        assertThat(mtb.rasterPresets.first().hueRotate).isEqualTo(0.0)
+        val weeklyPreset = mtb.rasterPresets.first { it.key == "weekly" }
+        assertThat(weeklyPreset.gradient).hasSize(10)
+        assertThat(weeklyPreset.gradient.first().alpha).isEqualTo(0.0)
+        assertThat(weeklyPreset.gradient.last().alpha).isWithin(0.002).of(0.63)
     }
 
     @Test
@@ -117,11 +114,11 @@ class SportProfileCatalogTest {
             for (layer in profile.layers) {
                 when (val config = layer.config) {
                     is TrailsLayerConfig -> assertThat(java.io.File(assets, config.styleAsset).isFile).isTrue()
-                    is HeatmapLayerConfig -> {
+                    is RasterLayerConfig -> {
                         assertThat(config.opacity).isIn(com.google.common.collect.Range.closed(0.0, 1.0))
                         assertThat(isValidTileUrlTemplate(config.tileUrl)).isTrue()
                         config.colorPreset?.let { key ->
-                            assertThat(profile.heatmapPresets.any { it.key == key }).isTrue()
+                            assertThat(profile.rasterPresets.any { it.key == key }).isTrue()
                         }
                     }
                     is SegmentsLayerConfig -> {
@@ -132,10 +129,10 @@ class SportProfileCatalogTest {
                     is RouteLayerConfig -> assertThat(config.opacity).isIn(com.google.common.collect.Range.closed(0.0, 1.0))
                     is PoiLayerConfig -> {
                         assertThat(config.categories).isNotEmpty()
-                        config.colors.forEach { (category, hex) ->
-                            assertThat(category).isIn(config.categories)
-                            assertThat(color.matches(hex)).isTrue()
-                        }
+                        val categoryKeys = profile.poiCategories.map { it.key }
+                        config.categories.forEach { category -> assertThat(category).isIn(categoryKeys) }
+                        assertThat(config.icon).isIn(PoiLayerConfig.ICON_KEYS)
+                        assertThat(color.matches(config.color)).isTrue()
                     }
                     is TopoLayerConfig -> Unit
                 }
@@ -215,28 +212,28 @@ class SportProfileCatalogTest {
     }
 
     @Test
-    fun `heatmap layers carry inline URLs and shared auth with YAML anchors`() {
+    fun `raster layers carry inline URLs and shared auth with YAML anchors`() {
         val yaml = """
+            raster_presets:
+              - { key: blue, title: Blue, colors: ["#112233", "#445566"] }
             key: a
             title: A
             layers:
               - id: weekly
-                kind: heatmap
+                kind: raster
                 title: weekly
-                settings: &heatmap_auth
+                settings: &raster_auth
                   tile_url: "https://example.com/weekly/{z}/{x}/{y}.png"
-                  url_key: weekly
                   login_url: "https://www.example.com/login"
                   cookie_domain: example.com
                   tile_format: mvt
                   color_preset: blue
               - id: monthly
-                kind: heatmap
+                kind: raster
                 title: monthly
                 settings:
-                  <<: *heatmap_auth
+                  <<: *raster_auth
                   tile_url: "https://example.com/monthly/{z}/{x}/{y}.png"
-                  url_key: monthly
             legends:
               - title: L
                 attribute: class
@@ -244,17 +241,16 @@ class SportProfileCatalogTest {
                   - { level: 0, label: A, color_hex: "#112233", description: d }
         """.trimIndent()
         val profile = SportProfileCatalog.parseYaml(yaml).profile("a")
-        val weekly = profile.layers.first { it.id == "weekly" }.config as HeatmapLayerConfig
-        val monthly = profile.layers.first { it.id == "monthly" }.config as HeatmapLayerConfig
+        val weekly = profile.layers.first { it.id == "weekly" }.config as RasterLayerConfig
+        val monthly = profile.layers.first { it.id == "monthly" }.config as RasterLayerConfig
         assertThat(profile.layers.first { it.id == "weekly" }.title).isEqualTo("weekly")
+        assertThat(profile.rasterPresets.first().gradient).isEmpty()
         assertThat(weekly.tileUrl).isEqualTo("https://example.com/weekly/{z}/{x}/{y}.png")
-        assertThat(weekly.urlKey).isEqualTo("weekly")
         assertThat(weekly.loginUrl).isEqualTo("https://www.example.com/login")
         assertThat(weekly.cookieDomain).isEqualTo("example.com")
         assertThat(weekly.tileFormat).isEqualTo(TileFormat.MVT)
         assertThat(weekly.colorPreset).isEqualTo("blue")
         assertThat(monthly.tileUrl).isEqualTo("https://example.com/monthly/{z}/{x}/{y}.png")
-        assertThat(monthly.urlKey).isEqualTo("monthly")
         assertThat(monthly.loginUrl).isEqualTo("https://www.example.com/login")
         assertThat(monthly.cookieDomain).isEqualTo("example.com")
         assertThat(heatmapAuthProviderId(weekly.loginUrl, weekly.cookieDomain))
@@ -366,5 +362,137 @@ mappings: []
         val decoded = SportProfileCatalog.parseYaml(encoded)
         assertThat(decoded.profiles).isEqualTo(catalog.profiles)
         assertThat(decoded.defaultKey).isEqualTo("mtb")
+    }
+
+    @Test
+    fun `profile map offline and custom POI categories configure all layer defaults`() {
+        val yaml = """
+            key: a
+            title: Custom
+            map:
+              base_style: map_style/custom.json
+              sprite: custom-sprite
+              selected_trail_opacity: 0.5
+              selected_trail_width_scale: 1.5
+              waypoint_icons: { summit: parking, "*": shelter }
+              user_location_color: "#112233"
+              trail_neutral_color: "#223344"
+            offline:
+              buffer_min_km: 1
+              buffer_max_km: 8
+              buffer_default_km: 4
+              base_min_zoom: 8
+              base_max_zoom: 16
+              terrain_min_zoom: 8
+              terrain_max_zoom: 14
+              contours_min_zoom: 10
+              contours_max_zoom: 15
+              estimated_overlay_bytes: 33000
+            poi_categories:
+              - { key: cafe, title: Cafe, kinds: [cafe, bakery], icon: parking, color: "#123456" }
+            layers:
+              - id: cafe
+                kind: pois
+                settings: { categories: [cafe], icon: parking, color: "#654321", show_labels: false }
+              - id: raster
+                kind: raster
+                settings:
+                  tile_url: "https://tiles.example.com/{z}/{x}/{y}.png"
+                  min_zoom: 5
+                  max_zoom: 18
+                  tile_size: 512
+                  offline_min_zoom: 9
+                  offline_max_zoom: 16
+                  request_interval_ms: 120
+              - id: route
+                kind: route
+                settings:
+                  color: "#112233"
+                  width_scale: 1.5
+                  arrow_spacing_px: 90
+                  arrow_color: "#223344"
+                  arrow_outline_color: "#334455"
+                  casing_width: 10
+                  preview_width: 6
+              - id: segments
+                kind: segments
+                settings:
+                  source: custom
+                  line_color: "#445566"
+                  chevron_color: "#556677"
+                  chevron_outline_color: "#667788"
+                  line_opacity: 0.3
+                  min_zoom: 9
+                  demo_asset: demo/other.geojson
+                  default_bounds: [-1, -2, 3, 4]
+                  match_tolerance_m: 25
+                  overlap_threshold: 0.7
+                  min_segment_length_m: 20
+              - id: arrows
+                kind: arrows
+                settings:
+                  vector_layer: custom
+                  attribute: oneway_custom
+                  color: "#123123"
+                  outline_color: "#321321"
+                  icon_size_scale: 1.2
+            legends: []
+        """.trimIndent()
+        val profile = SportProfileCatalog.parseYaml(yaml).profiles.single()
+        assertThat(profile.mapTheme.baseStyleAsset).isEqualTo("map_style/custom.json")
+        assertThat(profile.mapTheme.spriteName).isEqualTo("custom-sprite")
+        assertThat(profile.mapTheme.selectedTrailOpacity).isEqualTo(0.5)
+        assertThat(profile.mapTheme.waypointIconOverrides["summit"]).isEqualTo("parking")
+        assertThat(profile.mapTheme.waypointIconOverrides["*"]).isEqualTo("shelter")
+        assertThat(profile.offline.bufferDefaultKm).isEqualTo(4)
+        assertThat(profile.offline.coreZoomRanges[TileCatalog.SOURCE_BASE]).isEqualTo(8..16)
+        assertThat(profile.offline.estimatedOverlayBytes).isEqualTo(33_000)
+        assertThat(profile.poiCategories.single().kinds).containsExactly("cafe", "bakery")
+
+        val raster = profile.layers.first { it.id == "raster" }.config as RasterLayerConfig
+        assertThat(raster.minZoom).isEqualTo(5)
+        assertThat(raster.maxZoom).isEqualTo(18)
+        assertThat(raster.tileSize).isEqualTo(512)
+        assertThat(raster.offlineMinZoom).isEqualTo(9)
+        assertThat(raster.offlineMaxZoom).isEqualTo(16)
+        assertThat(raster.requestIntervalMs).isEqualTo(120L)
+
+        val route = profile.layers.first { it.id == "route" }.config as RouteLayerConfig
+        assertThat(route.color).isEqualTo("#112233")
+        assertThat(route.widthScale).isEqualTo(1.5)
+        assertThat(route.arrowSpacingPx).isEqualTo(90)
+        assertThat(route.casingWidth).isEqualTo(10.0)
+
+        val segments = profile.layers.first { it.id == "segments" }.config as SegmentsLayerConfig
+        assertThat(segments.source).isEqualTo("custom")
+        assertThat(segments.lineColor).isEqualTo("#445566")
+        assertThat(segments.minZoom).isEqualTo(9)
+        assertThat(segments.demoAsset).isEqualTo("demo/other.geojson")
+        assertThat(segments.defaultBoundsGeo?.south).isEqualTo(-2.0)
+        assertThat(segments.matchToleranceMeters).isEqualTo(25.0)
+
+        val arrows = profile.layers.first { it.id == "arrows" }.config as ArrowsLayerConfig
+        assertThat(arrows.vectorLayer).isEqualTo("custom")
+        assertThat(arrows.attribute).isEqualTo("oneway_custom")
+        assertThat(arrows.iconSizeScale).isEqualTo(1.2)
+
+        val roundTrip = SportProfileCatalog.parseYaml(ProfilesYaml.encode(listOf(profile)))
+        assertThat(roundTrip.profiles.single()).isEqualTo(profile)
+    }
+
+    @Test
+    fun `unknown POI category is rejected against profile definitions`() {
+        val yaml = """
+            key: a
+            title: A
+            poi_categories:
+              - { key: cafe, title: Cafe, kinds: [cafe], icon: parking, color: "#123456" }
+            layers:
+              - id: p
+                kind: pois
+                settings: { categories: [missing], icon: parking, color: "#123456" }
+            legends: []
+        """.trimIndent()
+        assertThat(runCatching { SportProfileCatalog.parseYaml(yaml) }.isFailure).isTrue()
     }
 }

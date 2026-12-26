@@ -72,6 +72,8 @@ import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.LatLng
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TrailFeature
+import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
+import com.rpbritton.mapapp.core.model.layer.activeRouteConfig
 import com.rpbritton.mapapp.feature.map.layers.LayersSheetContent
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,10 +86,16 @@ fun MapScreen(
     focusRouteId: String?,
     onFocusConsumed: () -> Unit,
     bottomContentPadding: Dp = 0.dp,
+    onLoginActiveChanged: (Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var loginTarget by remember { mutableStateOf<ProviderLoginTarget?>(null) }
+    var showLayers by rememberSaveable { mutableStateOf(false) }
+    var expandedLayerId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(loginTarget != null) { onLoginActiveChanged(loginTarget != null) }
+    DisposableEffect(Unit) { onDispose { onLoginActiveChanged(false) } }
 
     val activeLogin = loginTarget
     if (activeLogin != null) {
@@ -104,6 +112,7 @@ fun MapScreen(
                     cookie,
                 )
                 loginTarget = null
+                showLayers = true
             },
         )
         return
@@ -111,8 +120,8 @@ fun MapScreen(
 
     val catalog = state.catalog ?: return
     val controller = rememberMapController()
-    var showLayers by remember { mutableStateOf(false) }
     var hasFittedOnce by rememberSaveable { mutableStateOf(false) }
+    var cameraRestored by rememberSaveable { mutableStateOf(false) }
     var cameraBounds by remember { mutableStateOf<GeoBounds?>(null) }
     var locationPermission by remember { mutableStateOf(hasLocationPermission(context)) }
     var askedLocationOnce by remember { mutableStateOf(false) }
@@ -193,15 +202,32 @@ fun MapScreen(
         controller.setWaypoints(MapGeoJson.waypoints(track?.waypoints.orEmpty()))
     }
 
-    // First fit once all tracks are available; also when a new sport profile reloads the style.
-    LaunchedEffect(controller.styleGeneration, state.tracks.size) {
-        if (!controller.isStyleReady || state.tracks.isEmpty() || hasFittedOnce) return@LaunchedEffect
-        val bounds = unionBounds(state.routes.map { it.bounds })
-        if (bounds != null) {
-            controller.fitBounds(bounds, paddingDp = 44, animate = false, bottomPaddingExtraDp = 90 + bottomPaddingDp)
-            hasFittedOnce = true
-        }
-    }
+   // Restore the saved map camera once settings are ready. If there is none, first-fit the
+   // selected (or all) routes below.
+   LaunchedEffect(controller.styleGeneration, state.settingsLoaded, state.settings.mapCamera, focusRouteId) {
+       if (!controller.isStyleReady || !state.settingsLoaded || cameraRestored || focusRouteId != null) return@LaunchedEffect
+       state.settings.mapCamera?.let {
+           controller.restoreCamera(it)
+           hasFittedOnce = true
+       }
+       cameraRestored = true
+   }
+
+   // First fit once all tracks are available and no saved camera was restored.
+   LaunchedEffect(
+       controller.styleGeneration,
+       state.tracks.size,
+       state.settingsLoaded,
+       cameraRestored,
+       state.selectedRouteId,
+   ) {
+       if (!controller.isStyleReady || state.tracks.isEmpty() || hasFittedOnce || !cameraRestored) return@LaunchedEffect
+       val bounds = state.selectedRoute?.bounds ?: unionBounds(state.routes.map { it.bounds })
+       if (bounds != null) {
+           controller.fitBounds(bounds, paddingDp = 44, animate = false, bottomPaddingExtraDp = 90 + bottomPaddingDp)
+           hasFittedOnce = true
+       }
+   }
 
     // Trail segments (rendered only when a segments layer is enabled and present in the style).
     LaunchedEffect(controller.styleGeneration, state.segments) {
@@ -214,9 +240,9 @@ fun MapScreen(
         if (!controller.isStyleReady) return@LaunchedEffect
         val geometry = state.selectedTrailGeometry
         if (geometry != null) {
-            controller.setSelectedTrailGeometry(geometry, state.selectedTrailColorHex ?: "#148CF0")
+            controller.setSelectedTrailGeometry(geometry, state.selectedTrailColorHex ?: profile.mapTheme.trailNeutralColor)
         } else {
-            controller.setSelectedTrailGeometry(null)
+            controller.setSelectedTrailGeometry(null, state.selectedTrailColorHex ?: profile.mapTheme.trailNeutralColor)
         }
     }
 
@@ -244,6 +270,8 @@ fun MapScreen(
         val route = state.routes.firstOrNull { it.id == focus } ?: return@LaunchedEffect
         viewModel.selectRoute(focus)
         controller.fitBounds(route.bounds, paddingDp = 44, animate = true, bottomPaddingExtraDp = routeFitExtraDp)
+        cameraRestored = true
+        hasFittedOnce = true
         onFocusConsumed()
     }
 
@@ -279,7 +307,11 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize(),
             controller = controller,
             gesturesEnabled = true,
+            maxTilt = profile.mapTheme.maxTilt,
             onCameraIdle = { bounds -> cameraBounds = bounds },
+            onCameraState = { camera ->
+                if (cameraRestored && state.settingsLoaded) viewModel.saveMapCamera(camera)
+            },
             onMapClick = { latLng ->
                 val waypoint = controller.waypointIndexAt(latLng)?.let { index ->
                     state.selectedRouteId?.let { routeId ->
@@ -296,7 +328,7 @@ fun MapScreen(
                             feature = trailHit.feature,
                             points = trailHit.points,
                             geometryJson = trailHit.geometryJson,
-                            colorHex = trailColorHex(trailHit.feature, catalog, mapping),
+                            colorHex = trailColorHex(trailHit.feature, catalog, mapping, profile.mapTheme),
                         )
                     } else {
                         val routeId = controller.routeIdAt(latLng)
@@ -379,22 +411,27 @@ fun MapScreen(
             )
         }
 
-        // Overlay auth banner.
+        // Overlay auth banner: top-left so it never overlaps the map controls on the right.
+        // Only shown when an enabled layer in the active profile actually needs a reconnect.
         if (state.anyAuthNeedsReconnect) {
             Surface(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .align(Alignment.TopStart)
                     .statusBarsPadding()
-                    .padding(top = 62.dp, start = 16.dp, end = 16.dp),
+                    .padding(start = 14.dp, top = 10.dp, end = 84.dp),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                 onClick = { showLayers = true },
             ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Heatmap sign-in expired · Open layer settings", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "Layer sign-in expired · Open layers",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 2,
+                    )
                 }
             }
         }
@@ -414,6 +451,8 @@ fun MapScreen(
             if (selectedWaypoint != null) {
                 WaypointCard(
                     waypoint = selectedWaypoint,
+                    color = profile.mapTheme.waypointColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
+                    iconOverrides = profile.mapTheme.waypointIconOverrides,
                     onClose = { viewModel.selectWaypoint(null) },
                 )
             } else if (selectedTrail != null) {
@@ -421,8 +460,10 @@ fun MapScreen(
                     trail = selectedTrail,
                     trailProfile = state.selectedTrailProfile,
                     profileLoading = state.selectedTrailProfileLoading,
-                    accentColor = trailColorHex(selectedTrail, catalog, mapping).toColorOrNull()
+                    accentColor = trailColorHex(selectedTrail, catalog, mapping, profile.mapTheme).toColorOrNull()
                         ?: MaterialTheme.colorScheme.primary,
+                    waypointColor = profile.mapTheme.waypointColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
+                    waypointStrokeColor = profile.mapTheme.waypointStrokeColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
                     onScrub = { sample -> viewModel.setScrubLatLng(sample?.latLng) },
                     onFit = {
                         trailBounds?.let {
@@ -433,9 +474,13 @@ fun MapScreen(
                     onClose = { viewModel.selectTrail(null) },
                 )
             } else if (selected != null) {
+                val routeConfig = layers.activeRouteConfig()
                 RouteSummaryCard(
                     route = selected,
                     waypoints = state.tracks[selected.id]?.waypoints.orEmpty(),
+                    accentColor = routeConfig.color.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
+                    waypointColor = profile.mapTheme.waypointColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
+                    waypointStrokeColor = profile.mapTheme.waypointStrokeColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
                     onFit = {
                         controller.fitBounds(selected.bounds, paddingDp = 44, animate = true, bottomPaddingExtraDp = routeFitExtraDp)
                     },
@@ -457,7 +502,7 @@ fun MapScreen(
                 catalog = catalog,
                 selectedProfile = profile,
                 layers = layers,
-                offlineBufferKm = state.settings.settingsFor(profile.key).offlineBufferKm,
+                offlineBufferKm = state.settings.offlineBufferKmFor(profile),
                 onSportProfile = viewModel::setActiveProfile,
                 onOfflineBuffer = viewModel::setOfflineBufferKm,
                 onToggleLayer = viewModel::setLayerEnabled,
@@ -467,11 +512,13 @@ fun MapScreen(
                 onRenameLayer = viewModel::renameLayer,
                 onUpdateLayerConfig = viewModel::updateLayerConfig,
                 onAddLayer = viewModel::addLayer,
-                onLogin = { target ->
-                    showLayers = false
-                    loginTarget = target
-                },
+                onLogin = { target -> loginTarget = target },
                 onClearSession = viewModel::clearSession,
+                onCreateProfile = viewModel::createProfile,
+                onRenameProfile = viewModel::renameProfile,
+                onDeleteProfile = viewModel::deleteProfile,
+                expandedId = expandedLayerId,
+                onExpandedChange = { expandedLayerId = it },
             )
         }
     }
@@ -525,7 +572,9 @@ private fun trailColorHex(
     trail: TrailFeature,
     profiles: SportProfileCatalog,
     mapping: DifficultyMapping,
+    theme: com.rpbritton.mapapp.core.model.MapThemeConfig,
 ): String {
-    if (trail.trailClass == "track") return "#854E85"
-    return trail.difficultyBadges(profiles, mapping).firstOrNull()?.colorHex ?: "#9AA3AA"
+    if (trail.trailClass == "track") return theme.trailAccessColor
+    return trail.difficultyBadges(profiles, mapping, theme.trailFallbackColor).firstOrNull()?.colorHex
+        ?: theme.trailNeutralColor
 }

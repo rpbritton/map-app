@@ -3,6 +3,12 @@ package com.rpbritton.mapapp.core.map
 import kotlin.math.abs
 
 /** Pure camera helpers shared by the controller and unit tests. */
+data class HillshadeSettings(
+    val flat: Float = MapCamera.HILLSHADE_FLAT,
+    val tilted: Float = MapCamera.HILLSHADE_TILTED,
+    val referenceTilt: Float = MapCamera.REFERENCE_TILT.toFloat(),
+)
+
 object MapCamera {
     /** Tilt at which hillshade relief reaches its saturated maximum. */
     const val REFERENCE_TILT = 55.0
@@ -29,8 +35,13 @@ object MapCamera {
         abs(normalizeBearing(bearing.toDouble())) > tolerance
 
     /** Scales hillshade relief from the quiet flat level up as the user tilts the map. */
-    fun hillshadeExaggeration(tilt: Float): Float {
-        val fraction = (tilt / REFERENCE_TILT.toFloat()).coerceIn(0f, 1f)
-        return HILLSHADE_FLAT + (HILLSHADE_TILTED - HILLSHADE_FLAT) * fraction
+    fun hillshadeExaggeration(tilt: Float): Float =
+        hillshadeExaggeration(tilt, HillshadeSettings())
+
+    /** Uses profile-configured flat/tilted relief values and reference tilt. */
+    fun hillshadeExaggeration(tilt: Float, settings: HillshadeSettings): Float {
+        val reference = settings.referenceTilt.coerceAtLeast(1f)
+        val fraction = (tilt / reference).coerceIn(0f, 1f)
+        return settings.flat + (settings.tilted - settings.flat) * fraction
     }
 }

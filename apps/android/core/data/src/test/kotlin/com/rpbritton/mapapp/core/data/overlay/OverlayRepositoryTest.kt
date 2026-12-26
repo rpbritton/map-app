@@ -4,9 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.rpbritton.mapapp.core.model.GeoBounds
-import com.rpbritton.mapapp.core.model.HeatmapTileSourceSpec
 import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.OverlayProviderConfig
+import com.rpbritton.mapapp.core.model.RasterTileSourceSpec
 import com.rpbritton.mapapp.core.model.SegmentCleaner
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
@@ -55,19 +55,19 @@ class OverlayRepositoryTest {
         repository.updateOverlay(
             newConfigs = listOf(demoProvider, sharedProvider),
             heatmaps = listOf(
-                HeatmapTileSourceSpec("demo-heatmap", "yearly", "demo://heatmap/yearly/{z}/{x}/{y}.png"),
-                HeatmapTileSourceSpec("rider-heatmap", "yearly", yearlyUrl),
-                HeatmapTileSourceSpec("rider-heatmap", "monthly", monthlyUrl),
+                RasterTileSourceSpec("demo-heatmap", "demo://heatmap/yearly/{z}/{x}/{y}.png"),
+                RasterTileSourceSpec("rider-heatmap", yearlyUrl),
+                RasterTileSourceSpec("rider-heatmap", monthlyUrl),
             ),
         )
 
         assertThat(repository.configs.value.keys).containsExactly("demo-heatmap", "rider-heatmap")
-        val yearlyKey = TileCatalog.overlaySource("rider-heatmap", "yearly", yearlyUrl)
-        val monthlyKey = TileCatalog.overlaySource("rider-heatmap", "monthly", monthlyUrl)
+        val yearlyKey = TileCatalog.overlaySource("rider-heatmap", yearlyUrl)
+        val monthlyKey = TileCatalog.overlaySource("rider-heatmap", monthlyUrl)
         assertThat(yearlyKey).isNotEqualTo(monthlyKey)
-        assertThat(repository.overlaySourceKey("rider-heatmap", "yearly", TileCatalog.overlayUrlHash(yearlyUrl)))
+        assertThat(repository.overlaySourceKey("rider-heatmap", TileCatalog.overlayUrlHash(yearlyUrl)))
             .isEqualTo(yearlyKey)
-        assertThat(repository.overlaySourceKey("rider-heatmap", "monthly", TileCatalog.overlayUrlHash(monthlyUrl)))
+        assertThat(repository.overlaySourceKey("rider-heatmap", TileCatalog.overlayUrlHash(monthlyUrl)))
             .isEqualTo(monthlyKey)
         assertThat(repository.tileSources.forSource(yearlyKey)).isNotNull()
         assertThat(repository.tileSources.forSource(monthlyKey)).isNotNull()
@@ -158,9 +158,9 @@ class OverlayRepositoryTest {
         val tileUrl = "demo://heatmap/yearly/{z}/{x}/{y}.png"
         repository.updateOverlay(
             newConfigs = listOf(demoProvider),
-            heatmaps = listOf(HeatmapTileSourceSpec("demo-heatmap", "yearly", tileUrl)),
+            heatmaps = listOf(RasterTileSourceSpec("demo-heatmap", tileUrl)),
         )
-        val sourceKey = TileCatalog.overlaySource("demo-heatmap", "yearly", tileUrl)
+        val sourceKey = TileCatalog.overlaySource("demo-heatmap", tileUrl)
         val source = repository.tileSources.forSource(sourceKey)
         assertThat(source).isNotNull()
         val fetched = source!!.fetch(TileCoord(13, 2467, 2997))

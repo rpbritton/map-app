@@ -23,11 +23,12 @@ import com.rpbritton.mapapp.core.data.tiles.MbtilesElevationSource
 import com.rpbritton.mapapp.core.data.tiles.SqliteTileStore
 import com.rpbritton.mapapp.core.data.tiles.TileHttpServer
 import com.rpbritton.mapapp.core.data.tiles.TileStore
-import com.rpbritton.mapapp.core.model.HeatmapTileSourceSpec
 import com.rpbritton.mapapp.core.model.OverlayProviderConfig
+import com.rpbritton.mapapp.core.model.RasterTileSourceSpec
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.rasterPresetFor
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import java.io.File
@@ -82,6 +83,7 @@ class DataGraph(context: Context) {
         glyphs = glyphSource,
         sprites = spriteSource,
         overlaySourceKey = overlayRepository::overlaySourceKey,
+        rasterGradient = overlayRepository::overlayGradient,
     ).also { it.start() }
 
     val tileBaseUrl: String = "http://127.0.0.1:${tileServer.port}/tiles"
@@ -117,6 +119,13 @@ class DataGraph(context: Context) {
     /** Set after an external Open-with/Share import so navigation can jump to the map. */
     val pendingRouteOpen = MutableStateFlow<String?>(null)
 
+    private data class LayerAuth(
+        val loginUrl: String?,
+        val cookieDomain: String?,
+        val requestIntervalMs: Long,
+        val requestHeaders: Map<String, String>,
+    )
+
     fun init() {
         appScope.launch {
             combine(settingsRepository.settings, profileRepository.catalog) { settings, catalog ->
@@ -126,32 +135,44 @@ class DataGraph(context: Context) {
                 // auth fields. Deduplicate equal cookie domains into one internal auth session so
                 // every layer sharing a domain uses one WebView sign-in and auth state.
                 val providers = LinkedHashMap<String, OverlayProviderConfig>()
-                val heatmaps = LinkedHashMap<String, HeatmapTileSourceSpec>()
+                val rasters = LinkedHashMap<String, RasterTileSourceSpec>()
                 for (profile in catalog.profiles) {
                     for (layer in settings.layersFor(profile)) {
                         val auth = when (val config = layer.config) {
-                            is HeatmapLayerConfig -> if (config.tileUrl.isBlank()) null else config.loginUrl to config.cookieDomain
-                            is SegmentsLayerConfig -> if (config.segmentsUrl.isNullOrBlank()) null else config.loginUrl to config.cookieDomain
+                            is RasterLayerConfig -> if (config.tileUrl.isBlank()) null else LayerAuth(
+                                config.loginUrl, config.cookieDomain, config.requestIntervalMs, config.requestHeaders,
+                            )
+                            is SegmentsLayerConfig -> if (config.segmentsUrl.isNullOrBlank()) null else LayerAuth(
+                                config.loginUrl, config.cookieDomain, config.requestIntervalMs, config.requestHeaders,
+                            )
                             else -> null
                         } ?: continue
-                        val (loginUrl, cookieDomain) = auth
-                        val providerId = heatmapAuthProviderId(loginUrl, cookieDomain)
-                        val domain = normalizedCookieDomain(loginUrl, cookieDomain)
+                        val providerId = heatmapAuthProviderId(auth.loginUrl, auth.cookieDomain)
+                        val domain = normalizedCookieDomain(auth.loginUrl, auth.cookieDomain)
                         if (providerId != null && domain != null) {
                             val existing = providers[providerId]
                             providers[providerId] = OverlayProviderConfig(
                                 id = providerId,
                                 name = domain,
-                                loginUrl = existing?.loginUrl ?: loginUrl,
+                                loginUrl = existing?.loginUrl ?: auth.loginUrl,
                                 cookieDomain = domain,
+                                minRequestIntervalMs = maxOf(existing?.minRequestIntervalMs ?: 0L, auth.requestIntervalMs),
+                                requestHeaders = existing?.requestHeaders.orEmpty() + auth.requestHeaders,
                             )
                         }
-                        val heatmap = layer.config as? HeatmapLayerConfig ?: continue
-                        val spec = HeatmapTileSourceSpec(providerId, heatmap.urlKey, heatmap.tileUrl, heatmap.tileFormat)
-                        heatmaps[TileCatalog.overlaySource(providerId, heatmap.urlKey, heatmap.tileUrl)] = spec
+                        val raster = layer.config as? RasterLayerConfig ?: continue
+                        val spec = RasterTileSourceSpec(
+                            providerId = providerId,
+                            tileUrl = raster.tileUrl,
+                            tileFormat = raster.tileFormat,
+                            minRequestIntervalMs = raster.requestIntervalMs,
+                            requestHeaders = raster.requestHeaders,
+                            gradient = profile.rasterPresetFor(raster)?.gradient.orEmpty(),
+                        )
+                        rasters[TileCatalog.overlaySource(providerId, raster.tileUrl)] = spec
                     }
                 }
-                overlayRepository.updateOverlay(providers.values.toList(), heatmaps.values.toList())
+                overlayRepository.updateOverlay(providers.values.toList(), rasters.values.toList())
             }
         }
         appScope.launch(Dispatchers.IO) {

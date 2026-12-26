@@ -4,6 +4,7 @@ import android.content.Context
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
 import com.rpbritton.mapapp.core.model.TileData
+import com.rpbritton.mapapp.core.model.RasterColorStop
 import com.rpbritton.mapapp.core.model.TileFetch
 import com.rpbritton.mapapp.core.model.TileKey
 import fi.iki.elonen.NanoHTTPD
@@ -47,10 +48,9 @@ private val STATUS_BAD_GATEWAY: NanoHTTPD.Response.IStatus = object : NanoHTTPD.
  * Loopback HTTP tile server consumed by MapLibre.
  *
  * Endpoints:
- *  - `/tiles/{source}/{z}/{x}/{y}.{ext}`: cache first, then upstream. For inline heatmap sources,
- *    `/tiles/overlay/{providerId}/{urlKey}/{urlHash}/{z}/{x}/{y}.png` resolves the cache key
- *    through [overlaySourceKey]. [urlKey] is the layer's source label (for example `weekly`) and
- *    [urlHash] isolates distinct inline tile URLs.
+ *  - `/tiles/{source}/{z}/{x}/{y}.{ext}`: cache first, then upstream. For inline raster sources,
+ *    `/tiles/overlay/{providerId}/{urlHash}/{z}/{x}/{y}.png` resolves the cache key through
+ *    [overlaySourceKey]; [urlHash] is derived from the full inline tile URL.
  *  - `/fonts/{fontStack}/{range}.pbf`: bundled glyphs.
  *  - `/sprites/{name}`: bundled MapLibre sprite JSON/PNG.
  *  - `/health`: liveness probe.
@@ -63,7 +63,8 @@ class TileHttpServer(
     private val upstream: TileUpstream,
     private val glyphs: GlyphSource,
     private val sprites: SpriteSource? = null,
-    private val overlaySourceKey: (String, String, String) -> String? = { _, _, _ -> null },
+    private val overlaySourceKey: (String, String) -> String? = { _, _ -> null },
+    private val rasterGradient: (String) -> List<RasterColorStop>? = { null },
     hostname: String = "127.0.0.1",
     requestedPort: Int = 0,
 ) : NanoHTTPD(hostname, requestedPort) {
@@ -93,10 +94,10 @@ class TileHttpServer(
 
     private fun serveTile(segments: List<String>, headOnly: Boolean): Response {
         // tiles/{source}/{z}/{x}/{y}.{ext}
-        // or tiles/overlay/{providerId}/{urlKey}/{urlHash}/{z}/{x}/{y}.{ext}
+        // or tiles/overlay/{providerId}/{urlHash}/{z}/{x}/{y}.{ext}
         val requestedSource = segments.getOrNull(1) ?: return text(Response.Status.NOT_FOUND, "not found")
         val isOverlay = requestedSource == TileCatalog.SOURCE_OVERLAY_PREFIX
-        val coordIndex = if (isOverlay) 5 else 2
+        val coordIndex = if (isOverlay) 4 else 2
         if (segments.size < coordIndex + 3) return text(Response.Status.NOT_FOUND, "not found")
         val z = segments[coordIndex].toIntOrNull() ?: return text(Response.Status.BAD_REQUEST, "bad z")
         val x = segments[coordIndex + 1].toIntOrNull() ?: return text(Response.Status.BAD_REQUEST, "bad x")
@@ -106,12 +107,10 @@ class TileHttpServer(
         val source = if (isOverlay) {
             val providerId = segments[2].takeIf { it.isNotBlank() }
                 ?: return text(Response.Status.BAD_REQUEST, "bad overlay provider")
-            val urlKey = segments[3].takeIf { it.isNotBlank() }
-                ?: return text(Response.Status.BAD_REQUEST, "bad heatmap URL key")
-            val urlHash = segments[4].takeIf { it.isNotBlank() }
-                ?: return text(Response.Status.BAD_REQUEST, "bad heatmap URL hash")
-            overlaySourceKey(providerId, urlKey, urlHash)
-                ?: return text(Response.Status.NOT_FOUND, "no heatmap source '$providerId/$urlKey/$urlHash'")
+            val urlHash = segments[3].takeIf { it.isNotBlank() }
+                ?: return text(Response.Status.BAD_REQUEST, "bad raster URL hash")
+            overlaySourceKey(providerId, urlHash)
+                ?: return text(Response.Status.NOT_FOUND, "no raster source '$providerId/$urlHash'")
         } else {
             requestedSource
         }
@@ -176,13 +175,19 @@ class TileHttpServer(
     }
 
     private fun tileResponse(tile: TileData, key: TileKey, headOnly: Boolean): Response {
+        val gradient = rasterGradient(key.source)?.takeIf { it.isNotEmpty() }
+        val bytes = if (!headOnly && gradient != null && tile.format == com.rpbritton.mapapp.core.model.TileFormat.PNG) {
+            RasterColorizer.apply(tile.bytes, gradient) ?: tile.bytes
+        } else {
+            tile.bytes
+        }
         val body: java.io.InputStream =
-            if (headOnly) ByteArrayInputStream(ByteArray(0)) else ByteArrayInputStream(tile.bytes)
+            if (headOnly) ByteArrayInputStream(ByteArray(0)) else ByteArrayInputStream(bytes)
         val response = NanoHTTPD.newFixedLengthResponse(
             Response.Status.OK,
             tile.format.mimeType,
             body,
-            tile.bytes.size.toLong(),
+            bytes.size.toLong(),
         )
         if (tile.gzip) response.addHeader("Content-Encoding", "gzip")
         response.addHeader("Access-Control-Allow-Origin", "*")

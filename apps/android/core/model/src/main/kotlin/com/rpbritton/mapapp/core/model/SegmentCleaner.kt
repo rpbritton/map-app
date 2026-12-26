@@ -6,6 +6,16 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
+/** Tunable thresholds for [SegmentCleaner]; profiles/layers may override any value. */
+data class SegmentCleanupOptions(
+    val minPointSpacingMeters: Double = 1.5,
+    val minSegmentLengthMeters: Double = 12.0,
+    val simplifyToleranceMeters: Double = 2.0,
+    val sampleStepMeters: Double = 12.0,
+    val matchToleranceMeters: Double = 18.0,
+    val overlapThreshold: Double = 0.85,
+)
+
 /**
  * Cleans raw segment trajectories and merges overlapping duplicates so a busy trail network does
  * not stack the same line/chevrons many times. Reverse duplicates become one feature marked
@@ -13,38 +23,33 @@ import kotlin.math.min
  */
 object SegmentCleaner {
     private const val EARTH_RADIUS_M = 6371008.8
-    private const val MIN_POINT_SPACING_M = 1.5
-    private const val MIN_SEGMENT_LENGTH_M = 12.0
-    private const val SIMPLIFY_TOLERANCE_M = 2.0
-    private const val SAMPLE_STEP_M = 12.0
-    private const val MATCH_TOLERANCE_M = 18.0
-    private const val OVERLAP_THRESHOLD = 0.85
 
     fun clean(
         segments: List<TrailSegment>,
         cleanup: Boolean = true,
         dedupe: Boolean = true,
+        options: SegmentCleanupOptions = SegmentCleanupOptions(),
     ): List<TrailSegment> {
-        val sanitized = segments.mapNotNull { normalize(it, cleanup) }
+        val sanitized = segments.mapNotNull { normalize(it, cleanup, options) }
         if (!dedupe || sanitized.size < 2) return sanitized
 
         val clusters = ArrayList<MutableList<TrailSegment>>()
         for (segment in sanitized) {
             val cluster = clusters.firstOrNull { members ->
                 val representative = members.maxByOrNull { lengthMeters(it.points) } ?: return@firstOrNull false
-                sameGeometry(segment, representative)
+                sameGeometry(segment, representative, options)
             }
             if (cluster != null) cluster += segment else clusters += mutableListOf(segment)
         }
         return clusters.map(::merge)
     }
 
-    private fun normalize(segment: TrailSegment, cleanup: Boolean): TrailSegment? {
-        var points = removeNearDuplicates(segment.points, MIN_POINT_SPACING_M)
-        if (cleanup) points = simplify(points, SIMPLIFY_TOLERANCE_M)
+    private fun normalize(segment: TrailSegment, cleanup: Boolean, options: SegmentCleanupOptions): TrailSegment? {
+        var points = removeNearDuplicates(segment.points, options.minPointSpacingMeters)
+        if (cleanup) points = simplify(points, options.simplifyToleranceMeters)
         if (points.size < 2) return null
         val length = lengthMeters(points)
-        if (cleanup && length < MIN_SEGMENT_LENGTH_M) return null
+        if (cleanup && length < options.minSegmentLengthMeters) return null
         return segment.copy(points = points)
     }
 
@@ -111,31 +116,32 @@ object SegmentCleaner {
         return points.filterIndexed { i, _ -> keep[i] }
     }
 
-    private fun sameGeometry(a: TrailSegment, b: TrailSegment): Boolean =
-        coverage(a.points, b.points) >= OVERLAP_THRESHOLD ||
-            coverage(b.points, a.points) >= OVERLAP_THRESHOLD
+    private fun sameGeometry(a: TrailSegment, b: TrailSegment, options: SegmentCleanupOptions): Boolean =
+        coverage(a.points, b.points, options) >= options.overlapThreshold ||
+            coverage(b.points, a.points, options) >= options.overlapThreshold
 
     /** Fraction of points sampled along [line] that lie within tolerance of [reference]. */
-    private fun coverage(line: List<LatLng>, reference: List<LatLng>): Double {
-        val samples = sample(line)
+    private fun coverage(line: List<LatLng>, reference: List<LatLng>, options: SegmentCleanupOptions): Double {
+        val samples = sample(line, options.sampleStepMeters)
         if (samples.isEmpty()) return 0.0
         val matched = samples.count { point ->
-            distanceToPolylineMeters(point, reference) <= MATCH_TOLERANCE_M
+            distanceToPolylineMeters(point, reference) <= options.matchToleranceMeters
         }
         return matched.toDouble() / samples.size
     }
 
-    private fun sample(points: List<LatLng>): List<LatLng> {
+    private fun sample(points: List<LatLng>, stepMeters: Double): List<LatLng> {
         if (points.size < 2) return points
         val out = ArrayList<LatLng>()
         out += points.first()
+        val step = stepMeters.coerceAtLeast(0.1)
         for (i in 0 until points.size - 1) {
             val a = points[i]
             val b = points[i + 1]
             val length = distanceMeters(a, b)
-            val steps = max(1, ceil(length / SAMPLE_STEP_M).toInt())
-            for (step in 1..steps) {
-                val t = step.toDouble() / steps
+            val steps = max(1, ceil(length / step).toInt())
+            for (s in 1..steps) {
+                val t = s.toDouble() / steps
                 out += LatLng(
                     lat = a.lat + (b.lat - a.lat) * t,
                     lon = a.lon + (b.lon - a.lon) * t,

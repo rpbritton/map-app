@@ -3,11 +3,12 @@ package com.rpbritton.mapapp.core.data.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.ProfileSettings
 import com.rpbritton.mapapp.core.model.TileFormat
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -31,9 +32,9 @@ class SettingsRepositoryTest {
     @Test
     fun `defaults and profile-scoped updates round trip`() = runTest {
         val defaults = repository.settings.first()
-        assertThat(defaults.activeProfileKey).isEqualTo("mtb")
+        assertThat(defaults.activeProfileKey).isEmpty()
         assertThat(defaults.profileSettings).isEmpty()
-        assertThat(defaults.settingsFor("mtb").offlineBufferKm).isEqualTo(ProfileSettings.DEFAULT_BUFFER_KM)
+        assertThat(defaults.settingsFor("mtb").offlineBufferKm).isNull()
 
         repository.setActiveProfileKey("hiking")
         repository.setOfflineBufferKm("hiking", 99)
@@ -41,7 +42,7 @@ class SettingsRepositoryTest {
 
         val updated = repository.settings.first()
         assertThat(updated.activeProfileKey).isEqualTo("hiking")
-        assertThat(updated.settingsFor("hiking").offlineBufferKm).isEqualTo(5)
+        assertThat(updated.settingsFor("hiking").offlineBufferKm).isEqualTo(50)
         assertThat(updated.settingsFor("mtb").offlineBufferKm).isEqualTo(2)
     }
 
@@ -58,17 +59,17 @@ class SettingsRepositoryTest {
                 title = "Water sources",
                 config = PoiLayerConfig(
                     categories = listOf("water", "viewpoint"),
+                    icon = "water",
+                    color = "#00AAFF",
                     showLabels = false,
-                    colors = mapOf("water" to "#00AAFF"),
                 ),
             ),
             MapLayerInstance(
                 id = "heat",
-                title = "Heatmap",
+                title = "Raster tiles",
                 enabled = false,
-                config = HeatmapLayerConfig(
+                config = RasterLayerConfig(
                     tileUrl = "https://example.com/monthly/{z}/{x}/{y}.png",
-                    urlKey = "monthly",
                     opacity = 0.4,
                     loginUrl = "https://example.com/login",
                     cookieDomain = "example.com",
@@ -86,5 +87,18 @@ class SettingsRepositoryTest {
 
         repository.setLayerStack("mtb", stack.drop(1))
         assertThat(repository.settings.first().profileSettings.getValue("mtb").layerStack).isEqualTo(stack.drop(1))
+    }
+
+    @Test
+    fun `last route camera and tab persist`() = runTest {
+        val camera = MapCameraState(latitude = 43.76, longitude = -70.32, zoom = 14.5, bearing = 12f, tilt = 28f)
+        repository.setLastRouteId("route-1")
+        repository.setMapCamera(camera)
+        repository.setLastTab("map")
+
+        val updated = repository.settings.first()
+        assertThat(updated.lastRouteId).isEqualTo("route-1")
+        assertThat(updated.mapCamera).isEqualTo(camera)
+        assertThat(updated.lastTab).isEqualTo("map")
     }
 }

@@ -33,6 +33,10 @@ object MapIconNames {
 
     /** Stable icon-image name for a generated POI icon in a custom colour. */
     fun custom(base: String, hex: String): String = "$base-${hex.removePrefix("#").lowercase()}"
+
+    /** Stable icon-image name for a generated chevron with custom fill/outline colours. */
+    fun customChevron(base: String, fillHex: String, outlineHex: String): String =
+        "${base}-${fillHex.removePrefix("#").lowercase()}-${outlineHex.removePrefix("#").lowercase()}"
 }
 
 object MapIcons {
@@ -65,9 +69,12 @@ object MapIcons {
         }.getOrNull() ?: return out
         for ((name, spec) in metadata) {
             val raw = runCatching { spec.jsonPrimitive.content }.getOrNull() ?: continue
-            val split = raw.indexOf(':')
-            if (split <= 0) continue
-            out[name] = custom(raw.substring(0, split), raw.substring(split + 1))
+            val parts = raw.split(':')
+            if (parts.size >= 3 && (parts[0] == "chevron" || parts[0] == "chevron-both")) {
+                out[name] = chevronTinted(parts[1], parts[2], both = parts[0] == "chevron-both")
+            } else if (parts.size >= 2) {
+                out[name] = custom(parts[0], parts[1])
+            }
         }
         return out
     }
@@ -93,70 +100,60 @@ object MapIcons {
     private const val CENTER = CANVAS / 2f
     private const val BADGE_RADIUS = 29f
 
-    /** White-chevron direction arrow with a dark outline, rotated along the line by MapLibre. */
-    fun chevron(): Bitmap {
+    /** Direction chevron in configurable fill/outline colours, rotated along a line by MapLibre. */
+    fun chevronTinted(fillHex: String, outlineHex: String, both: Boolean = false): Bitmap {
         val size = 64
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val path = Path().apply {
-            moveTo(20f, 14f)
-            lineTo(42f, 32f)
-            lineTo(20f, 50f)
-        }
+        val outlineColor = runCatching { Color.parseColor(outlineHex) }.getOrDefault(Color.parseColor("#3F4247"))
+        val fillColor = runCatching { Color.parseColor(fillHex) }.getOrDefault(Color.parseColor("#7A7F85"))
         val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#3F4247")
+            color = outlineColor
             style = Paint.Style.STROKE
-            strokeWidth = 10f
+            strokeWidth = if (both) 9f else 10f
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#7A7F85")
+            color = fillColor
             style = Paint.Style.STROKE
-            strokeWidth = 5.5f
+            strokeWidth = if (both) 5f else 5.5f
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
-        canvas.drawPath(path, outline)
-        canvas.drawPath(path, fill)
-        return bitmap
-    }
-
-    /** Two opposing chevrons for segments that run in both directions. */
-    fun chevronBidirectional(): Bitmap {
-        val size = 64
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#3F4247")
-            style = Paint.Style.STROKE
-            strokeWidth = 9f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
+        val paths = if (both) {
+            listOf(
+                Path().apply {
+                    moveTo(10f, 19f)
+                    lineTo(25f, 32f)
+                    lineTo(10f, 45f)
+                },
+                Path().apply {
+                    moveTo(54f, 19f)
+                    lineTo(39f, 32f)
+                    lineTo(54f, 45f)
+                },
+            )
+        } else {
+            listOf(
+                Path().apply {
+                    moveTo(20f, 14f)
+                    lineTo(42f, 32f)
+                    lineTo(20f, 50f)
+                },
+            )
         }
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#7A7F85")
-            style = Paint.Style.STROKE
-            strokeWidth = 5f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-        }
-        val forward = Path().apply {
-            moveTo(10f, 19f)
-            lineTo(25f, 32f)
-            lineTo(10f, 45f)
-        }
-        val reverse = Path().apply {
-            moveTo(54f, 19f)
-            lineTo(39f, 32f)
-            lineTo(54f, 45f)
-        }
-        for (path in listOf(forward, reverse)) {
+        for (path in paths) {
             canvas.drawPath(path, outline)
             canvas.drawPath(path, fill)
         }
         return bitmap
     }
+
+    fun chevron(): Bitmap = chevronTinted("#7A7F85", "#3F4247", both = false)
+
+    /** Two opposing chevrons for segments that run in both directions. */
+    fun chevronBidirectional(): Bitmap = chevronTinted("#7A7F85", "#3F4247", both = true)
 
     fun water(spring: Boolean, fillColor: Int = Color.parseColor(PoiLayerConfig.DEFAULT_COLORS.getValue(if (spring) "spring" else "water"))): Bitmap {
         return badge(fillColor) { canvas, color ->

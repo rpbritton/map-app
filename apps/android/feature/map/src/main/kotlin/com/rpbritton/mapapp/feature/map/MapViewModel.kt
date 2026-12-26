@@ -16,6 +16,7 @@ import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.GpxTrack
 import com.rpbritton.mapapp.core.model.GpxWaypoint
 import com.rpbritton.mapapp.core.model.LatLng
+import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.Route
 import com.rpbritton.mapapp.core.model.SegmentCleaner
@@ -24,6 +25,7 @@ import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TrailFeature
 import com.rpbritton.mapapp.core.model.TrailSegment
 import com.rpbritton.mapapp.core.model.TrailProfile
+import com.rpbritton.mapapp.core.model.hasEnabledExpiredAuth
 import com.rpbritton.mapapp.core.model.layer.MapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
@@ -46,6 +48,7 @@ data class MapUiState(
     val routes: List<Route> = emptyList(),
     val tracks: Map<String, GpxTrack> = emptyMap(),
     val selectedRouteId: String? = null,
+    val settingsLoaded: Boolean = false,
     val selectedTrail: TrailFeature? = null,
     val selectedTrailGeometry: String? = null,
     val selectedTrailColorHex: String? = null,
@@ -62,7 +65,7 @@ data class MapUiState(
 ) {
     val selectedRoute: Route? get() = routes.firstOrNull { it.id == selectedRouteId }
     val anyAuthNeedsReconnect: Boolean
-        get() = authStates.values.any { it == OverlayAuthState.NEEDS_RECONNECT }
+        get() = layerStack.hasEnabledExpiredAuth(authStates)
 }
 
 class MapViewModel(
@@ -88,6 +91,7 @@ class MapViewModel(
 
     private val loadedTracks = HashSet<String>()
     private var trailProfileJob: Job? = null
+    private var routeRestored = false
 
     init {
         viewModelScope.launch {
@@ -97,6 +101,7 @@ class MapViewModel(
                 _state.update { state ->
                     state.copy(routes = routes, tracks = state.tracks.filterKeys { it in ids })
                 }
+                restoreLastRouteIfNeeded(_state.value.settings, routes)
                 for (route in routes) {
                     if (loadedTracks.add(route.id)) {
                         launch {
@@ -122,8 +127,10 @@ class MapViewModel(
                             profile = profile,
                             layerStack = settings.layersFor(profile),
                             authStates = auth,
+                            settingsLoaded = true,
                         )
                     }
+                    restoreLastRouteIfNeeded(settings, _state.value.routes)
                 }
         }
         viewModelScope.launch {
@@ -144,24 +151,27 @@ class MapViewModel(
                         return@collectLatest
                     }
                     val cached = routes.filter { it.hintsCached }.flatMap { overlayRepository.loadSegments(it.id) }
-                    val liveBounds = if (config.usesLiveSource) {
-                        (routes.firstOrNull { it.id == selectedId } ?: routes.firstOrNull())
-                            ?.bounds
-                            ?.expandByKm(2.0)
-                            ?: DEMO_BOUNDS
+                    val route = routes.firstOrNull { it.id == selectedId } ?: routes.firstOrNull()
+                    val fetchBounds = route?.bounds?.expandByKm(config.boundsExpandKm)
+                        ?: config.defaultBoundsGeo
+                    val live = if (fetchBounds == null) {
+                        emptyList()
                     } else {
-                        DEMO_BOUNDS
+                        overlayRepository.fetchSegments(
+                            bounds = fetchBounds,
+                            segmentsUrl = config.segmentsUrl,
+                            loginUrl = config.loginUrl,
+                            cookieDomain = config.cookieDomain,
+                            demoAsset = config.demoAsset,
+                            requestIntervalMs = config.requestIntervalMs,
+                            requestHeaders = config.requestHeaders,
+                        )
                     }
-                    val live = overlayRepository.fetchSegments(
-                        bounds = liveBounds,
-                        segmentsUrl = config.segmentsUrl,
-                        loginUrl = config.loginUrl,
-                        cookieDomain = config.cookieDomain,
-                    )
                     val cleaned = SegmentCleaner.clean(
                         segments = cached + live,
                         cleanup = config.cleanup,
                         dedupe = config.dedupe,
+                        options = config.cleanupOptions,
                     )
                     _state.update { it.copy(segments = cleaned) }
                 }
@@ -188,6 +198,19 @@ class MapViewModel(
                 scrubLatLng = null,
             )
         }
+        viewModelScope.launch { settingsRepository.setLastRouteId(id) }
+    }
+
+    fun saveMapCamera(camera: MapCameraState) {
+        if (camera == _state.value.settings.mapCamera) return
+        viewModelScope.launch { settingsRepository.setMapCamera(camera) }
+    }
+
+    private fun restoreLastRouteIfNeeded(settings: AppSettings, routes: List<Route>) {
+        if (routeRestored || !_state.value.settingsLoaded || routes.isEmpty()) return
+        routeRestored = true
+        val routeId = settings.lastRouteId?.takeIf { id -> routes.any { it.id == id } } ?: return
+        _state.update { if (it.selectedRouteId == null) it.copy(selectedRouteId = routeId) else it }
     }
 
     /**
@@ -250,6 +273,28 @@ class MapViewModel(
 
     fun setActiveProfile(profile: SportProfile) {
         viewModelScope.launch { settingsRepository.setActiveProfileKey(profile.key) }
+    }
+
+    fun createProfile(title: String) {
+        val baseKey = _state.value.profile?.key
+        viewModelScope.launch {
+            profileRepository.createProfile(title, baseKey).onSuccess { profile ->
+                settingsRepository.setActiveProfileKey(profile.key)
+            }
+        }
+    }
+
+    fun renameProfile(key: String, title: String) {
+        viewModelScope.launch { profileRepository.renameProfile(key, title) }
+    }
+
+    fun deleteProfile(key: String) {
+        viewModelScope.launch {
+            if (!profileRepository.deleteProfile(key)) return@launch
+            if (_state.value.settings.activeProfileKey == key) {
+                settingsRepository.setActiveProfileKey(profileRepository.catalog.value.defaultKey)
+            }
+        }
     }
 
     fun setOfflineBufferKm(km: Int) {
@@ -329,8 +374,6 @@ class MapViewModel(
     }
 
     companion object {
-        private val DEMO_BOUNDS = GeoBounds(43.70, -70.38, 43.81, -70.24)
-
         fun factory(
             routeRepository: RouteRepository,
             settingsRepository: SettingsRepository,

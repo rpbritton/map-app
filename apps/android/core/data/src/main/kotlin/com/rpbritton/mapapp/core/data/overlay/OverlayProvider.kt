@@ -161,21 +161,23 @@ class GenericOverlayProvider(
         destination: String,
         mode: String,
     ): Request.Builder {
-        if (!authenticated) return this
-        userAgent?.takeIf { it.isNotBlank() }?.let { header("User-Agent", it) }
-        header("Accept", accept)
-        header("Accept-Language", "en-US,en;q=0.9")
-        val login = config.loginUrl?.takeIf { it.isNotBlank() }
-        if (login != null) {
-            header("Referer", login)
-            val site = if (sameSite(url, login)) "same-site" else "cross-site"
-            header("Sec-Fetch-Site", site)
-            if (mode == "cors") {
-                originOf(login)?.takeIf { !sameHost(url, login) }?.let { header("Origin", it) }
+        if (authenticated) {
+            userAgent?.takeIf { it.isNotBlank() }?.let { header("User-Agent", it) }
+            header("Accept", accept)
+            header("Accept-Language", "en-US,en;q=0.9")
+            val login = config.loginUrl?.takeIf { it.isNotBlank() }
+            if (login != null) {
+                header("Referer", login)
+                val site = if (sameSite(url, login)) "same-site" else "cross-site"
+                header("Sec-Fetch-Site", site)
+                if (mode == "cors") {
+                    originOf(login)?.takeIf { !sameHost(url, login) }?.let { header("Origin", it) }
+                }
             }
+            header("Sec-Fetch-Dest", destination)
+            header("Sec-Fetch-Mode", mode)
         }
-        header("Sec-Fetch-Dest", destination)
-        header("Sec-Fetch-Mode", mode)
+        for ((key, value) in config.requestHeaders) header(key, value)
         return this
     }
 
@@ -237,6 +239,7 @@ fun OverlayProviderConfig.resolvedCookieDomain(): String =
 class DemoOverlayProvider(
     private val context: Context,
     private val config: OverlayProviderConfig? = null,
+    private val segmentsAsset: String = "demo/segments.geojson",
 ) : OverlayProvider {
     override val id: String = config?.id ?: DEMO_ID
     override val name: String = config?.name ?: "Demo trail flow (bundled)"
@@ -259,7 +262,7 @@ class DemoOverlayProvider(
 
     override suspend fun fetchSegments(bounds: GeoBounds): List<TrailSegment> {
         val all = cached ?: withContext(Dispatchers.IO) {
-            val text = runCatching { context.assets.open("demo/segments.geojson").bufferedReader().use { it.readText() } }
+            val text = runCatching { context.assets.open(segmentsAsset).bufferedReader().use { it.readText() } }
                 .getOrNull() ?: return@withContext emptyList()
             TrailSegmentsCodec.parse(text)
         }.also { cached = it }

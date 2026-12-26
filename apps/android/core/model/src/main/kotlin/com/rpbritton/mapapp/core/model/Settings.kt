@@ -6,33 +6,50 @@ import kotlinx.serialization.Serializable
 /** Settings that belong to one map profile (selected in Map → Layer settings). */
 @Serializable
 data class ProfileSettings(
-    val offlineBufferKm: Int = DEFAULT_BUFFER_KM,
+    /** User override; null uses the profile's `offline.buffer_default_km`. */
+    val offlineBufferKm: Int? = null,
     /** User-edited stack for the profile; null means "use the profile YAML's layers". */
     val layerStack: List<MapLayerInstance>? = null,
 ) {
     fun normalized(): ProfileSettings = copy(
-        offlineBufferKm = offlineBufferKm.coerceIn(MIN_BUFFER_KM, MAX_BUFFER_KM),
+        offlineBufferKm = offlineBufferKm?.coerceIn(0, 50),
     )
-
-    companion object {
-        const val MIN_BUFFER_KM = 2
-        const val MAX_BUFFER_KM = 5
-        const val DEFAULT_BUFFER_KM = 3
-    }
 }
 
+/** Last map camera position, restored when the app starts on the Map tab. */
+@Serializable
+data class MapCameraState(
+    val latitude: Double,
+    val longitude: Double,
+    val zoom: Double,
+    val bearing: Float = 0f,
+    val tilt: Float = 0f,
+)
+
 /**
- * App-wide settings. Profile switching and per-profile options live here. Shared overlay auth
- * sessions are derived from heatmap layer login/cookie settings and deduplicated at runtime.
+ * App-wide settings. Profile switching, per-profile options, the last selected route/camera and
+ * the last tab live here. Shared overlay auth sessions are derived from layer login/cookie
+ * settings and deduplicated at runtime.
  */
 @Serializable
 data class AppSettings(
-    val activeProfileKey: String = SportProfileCatalog.DEFAULT_KEY,
+    /** Empty/unknown keys resolve to the catalog's YAML `default:` profile. */
+    val activeProfileKey: String = "",
     /** Profile key -> profile-scoped settings. Profiles without an entry use defaults. */
     val profileSettings: Map<String, ProfileSettings> = emptyMap(),
+    val lastRouteId: String? = null,
+    val mapCamera: MapCameraState? = null,
+    val lastTab: String? = null,
+    /** One-way data migrations applied to persisted layer stacks. */
+    val layerMigrationVersion: Int = 0,
 ) {
     fun settingsFor(profileKey: String): ProfileSettings =
         (profileSettings[profileKey] ?: ProfileSettings()).normalized()
+
+    /** Effective corridor buffer for [profile], clamped to its YAML offline range. */
+    fun offlineBufferKmFor(profile: SportProfile): Int =
+        (settingsFor(profile.key).offlineBufferKm ?: profile.offline.bufferDefaultKm)
+            .coerceIn(profile.offline.bufferMinKm, profile.offline.bufferMaxKm)
 
     /** The active stack for [profile]: the user's saved stack, or the profile YAML's layers. */
     fun layersFor(profile: SportProfile): List<MapLayerInstance> =
@@ -47,7 +64,12 @@ data class AppSettings(
 
     fun normalized(): AppSettings = copy(
         profileSettings = profileSettings.mapValues { (_, value) -> value.normalized() },
+        layerMigrationVersion = maxOf(layerMigrationVersion, LAYER_MIGRATION_VERSION),
     )
+
+    companion object {
+        const val LAYER_MIGRATION_VERSION = 1
+    }
 }
 
 /** Live progress snapshot produced by the offline worker, read via WorkManager. */

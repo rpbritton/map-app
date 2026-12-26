@@ -6,9 +6,9 @@ import com.rpbritton.mapapp.core.model.SportProfile
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
@@ -96,7 +96,7 @@ class MapStyleComposerTest {
             "topo-road-labels", "topo-place-labels", "topo-place-labels-minor", "topo-peak-dots", "topo-peak-labels",
             "trails-trail-labels",
             "route-arrows", "osm-direction-arrows-trail-direction-arrows",
-            "water-sources-water-markers", "water-sources-spring-markers", "water-sources-water-labels",
+            "water-sources-water-markers", "water-sources-water-labels",
             "waypoint-marker", "user-location-halo", "user-location-dot", "scrub-marker-halo", "scrub-marker-dot",
         ).inOrder()
         assertThat(ids.toSet()).hasSize(ids.size)
@@ -110,7 +110,7 @@ class MapStyleComposerTest {
         assertThat(layerById(style, "trails-trail-line")["type"]!!.jsonPrimitive.content).isEqualTo("line")
         val segmentsLine = layerById(style, "segments-line")
         assertThat(segmentsLine["source"]!!.jsonPrimitive.content).isEqualTo("segments")
-        assertThat(segmentsLine["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.341)
+        assertThat(segmentsLine["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.34)
         val segmentsChevrons = layerById(style, "segments-chevrons")
         assertThat(segmentsChevrons["source"]!!.jsonPrimitive.content).isEqualTo("segments")
         assertThat(segmentsChevrons["layout"]!!.jsonObject["icon-image"].toString()).contains("chevron-both")
@@ -120,7 +120,7 @@ class MapStyleComposerTest {
         assertThat(selectedPaint["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.38)
         val routePaint = layerById(style, "route-line")["paint"]!!.jsonObject
         assertThat(routePaint["line-color"]!!.jsonPrimitive.content).isEqualTo("#FFB300")
-        assertThat(routePaint["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.82)
+        assertThat(routePaint["line-opacity"].toString()).contains("0.82")
         assertThat(layerById(style, "scrub-marker-dot")["paint"]!!.jsonObject["circle-color"]!!.jsonPrimitive.content)
             .isEqualTo("#FFB300")
         assertThat(layerById(style, "user-location-dot")["paint"]!!.jsonObject["circle-color"]!!.jsonPrimitive.content)
@@ -150,7 +150,7 @@ class MapStyleComposerTest {
         val layers = mtb.layers.map { if (it.id == "route") route else it }
         val style = compose(mtb, layers)
         val routePaint = layerById(style, "route-line")["paint"]!!.jsonObject
-        assertThat(routePaint["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.5)
+        assertThat(routePaint["line-opacity"].toString()).contains("0.5")
         assertThat(layerIds(style)).doesNotContain("route-arrows")
         assertThat(layerIds(style).indexOf("route-line")).isLessThan(layerIds(style).indexOf("trails-trail-line"))
 
@@ -160,15 +160,16 @@ class MapStyleComposerTest {
     }
 
     @Test
-    fun `poi layer custom colours produce tinted icon names and metadata`() {
+    fun `poi layer uses one configured icon and colour for its selected categories`() {
         val mtb = catalog.profile("mtb")
         val layers = mtb.layers.map {
             if (it.id == "water-sources") {
                 it.copy(
                     config = PoiLayerConfig(
                         categories = listOf("water", "parking"),
+                        icon = "parking",
+                        color = "#00FF00",
                         showLabels = true,
-                        colors = mapOf("water" to "#FF0000", "parking" to "#00FF00"),
                     ),
                 )
             } else {
@@ -178,68 +179,67 @@ class MapStyleComposerTest {
         val style = compose(mtb, layers)
         val waterMarkers = layerById(style, "water-sources-water-markers")
         assertThat(waterMarkers["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
-            .isEqualTo("marker-water-ff0000")
+            .isEqualTo("marker-parking-00ff00")
         val poiMarkers = layerById(style, "water-sources-poi-markers")
-        assertThat(poiMarkers["layout"]!!.jsonObject["icon-image"].toString())
-            .contains("marker-parking-00ff00")
+        assertThat(poiMarkers["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
+            .isEqualTo("marker-parking-00ff00")
         val icons = style["metadata"]!!.jsonObject["map-app:icons"]!!.jsonObject
-        assertThat(icons["marker-water-ff0000"]!!.jsonPrimitive.content).isEqualTo("water:#FF0000")
         assertThat(icons["marker-parking-00ff00"]!!.jsonPrimitive.content).isEqualTo("parking:#00FF00")
     }
 
     @Test
-    fun `enabled heatmap layers use inline tile URLs at their stack position`() {
+    fun `enabled raster layers derive cache paths from tile URLs at their stack position`() {
         val mtb = catalog.profile("mtb")
         val layers = mtb.layers.map {
-            if (it.config is HeatmapLayerConfig) it.copy(enabled = true) else it
+            if (it.config is RasterLayerConfig) it.copy(enabled = true) else it
         }
         val style = compose(mtb, layers)
         val sources = style["sources"]!!.jsonObject
-        val yearlyConfig = mtb.layers.first { it.id == "heatmap-yearly" }.config as HeatmapLayerConfig
-        val monthlyConfig = mtb.layers.first { it.id == "heatmap-monthly" }.config as HeatmapLayerConfig
+        val yearlyConfig = mtb.layers.first { it.id == "strava-yearly" }.config as RasterLayerConfig
+        val weeklyConfig = mtb.layers.first { it.id == "strava-weekly" }.config as RasterLayerConfig
         val yearlyPath = TileCatalog.overlayTilePath(
             heatmapAuthProviderId(yearlyConfig.loginUrl, yearlyConfig.cookieDomain),
-            yearlyConfig.urlKey,
             yearlyConfig.tileUrl,
         )
-        val monthlyPath = TileCatalog.overlayTilePath(
-            heatmapAuthProviderId(monthlyConfig.loginUrl, monthlyConfig.cookieDomain),
-            monthlyConfig.urlKey,
-            monthlyConfig.tileUrl,
+        val weeklyPath = TileCatalog.overlayTilePath(
+            heatmapAuthProviderId(weeklyConfig.loginUrl, weeklyConfig.cookieDomain),
+            weeklyConfig.tileUrl,
         )
-        assertThat(sources["heatmap-heatmap-yearly"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+        assertThat(sources["raster-strava-yearly"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
             .isEqualTo("$tiles/overlay/$yearlyPath/{z}/{x}/{y}.png")
-        assertThat(sources["heatmap-heatmap-monthly"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
-            .isEqualTo("$tiles/overlay/$monthlyPath/{z}/{x}/{y}.png")
+        assertThat(sources["raster-strava-weekly"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/overlay/$weeklyPath/{z}/{x}/{y}.png")
+        assertThat(yearlyPath).isNotEqualTo(weeklyPath)
         val ids = layerIds(style)
-        assertThat(ids.indexOf("heatmap-yearly-raster")).isLessThan(ids.indexOf("selected-trail-highlight"))
-        assertThat(ids.indexOf("heatmap-monthly-raster")).isLessThan(ids.indexOf("selected-trail-highlight"))
-        val yearlyPaint = layerById(style, "heatmap-yearly-raster")["paint"]!!.jsonObject
+        assertThat(ids.indexOf("strava-yearly-raster")).isLessThan(ids.indexOf("selected-trail-highlight"))
+        assertThat(ids.indexOf("strava-weekly-raster")).isLessThan(ids.indexOf("selected-trail-highlight"))
+        val yearlyPaint = layerById(style, "strava-yearly-raster")["paint"]!!.jsonObject
         assertThat(yearlyPaint["raster-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.62)
         assertThat(yearlyPaint["raster-hue-rotate"]!!.jsonPrimitive.double).isWithin(0.001).of(0.0)
         assertThat(yearlyPaint["raster-saturation"]!!.jsonPrimitive.double).isWithin(0.001).of(0.10)
-        val monthlyPaint = layerById(style, "heatmap-monthly-raster")["paint"]!!.jsonObject
-        assertThat(monthlyPaint["raster-hue-rotate"]!!.jsonPrimitive.double).isWithin(0.001).of(215.0)
-        assertThat(monthlyPaint["raster-saturation"]!!.jsonPrimitive.double).isWithin(0.001).of(0.35)
-        assertThat(monthlyPaint["raster-contrast"]!!.jsonPrimitive.double).isWithin(0.001).of(0.10)
+        val weeklyPaint = layerById(style, "strava-weekly-raster")["paint"]!!.jsonObject
+        assertThat(weeklyPaint["raster-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(1.0)
+        assertThat(weeklyPaint["raster-hue-rotate"]!!.jsonPrimitive.double).isWithin(0.001).of(0.0)
+        assertThat(weeklyPaint["raster-saturation"]!!.jsonPrimitive.double).isWithin(0.001).of(0.0)
+        assertThat(weeklyPaint["raster-contrast"]!!.jsonPrimitive.double).isWithin(0.001).of(0.0)
 
         val purpleLayers = layers.map {
-            if (it.id == "heatmap-yearly") {
-                it.copy(config = (it.config as HeatmapLayerConfig).copy(colorPreset = "purple"))
+            if (it.id == "strava-yearly") {
+                it.copy(config = (it.config as RasterLayerConfig).copy(colorPreset = "purple"))
             } else {
                 it
             }
         }
         val purple = compose(mtb, purpleLayers)
-        assertThat(layerById(purple, "heatmap-yearly-raster")["paint"]!!.jsonObject["raster-hue-rotate"]!!.jsonPrimitive.double)
+        assertThat(layerById(purple, "strava-yearly-raster")["paint"]!!.jsonObject["raster-hue-rotate"]!!.jsonPrimitive.double)
             .isWithin(0.001).of(270.0)
 
         val blank = layers.map {
-            if (it.id == "heatmap-monthly") it.copy(config = (it.config as HeatmapLayerConfig).copy(tileUrl = "")) else it
+            if (it.id == "strava-weekly") it.copy(config = (it.config as RasterLayerConfig).copy(tileUrl = "")) else it
         }
         val filtered = compose(mtb, blank)
-        assertThat(layerIds(filtered)).contains("heatmap-yearly-raster")
-        assertThat(layerIds(filtered)).doesNotContain("heatmap-monthly-raster")
+        assertThat(layerIds(filtered)).contains("strava-yearly-raster")
+        assertThat(layerIds(filtered)).doesNotContain("strava-weekly-raster")
     }
 
     @Test
@@ -295,7 +295,7 @@ class MapStyleComposerTest {
         val lineLayer = layerById(style, "segments-line")
         assertThat(lineLayer["type"]!!.jsonPrimitive.content).isEqualTo("line")
         assertThat(lineLayer["source"]!!.jsonPrimitive.content).isEqualTo("segments")
-        assertThat(lineLayer["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.275)
+        assertThat(lineLayer["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.34)
         val chevronLayer = layerById(style, "segments-chevrons")
         assertThat(chevronLayer["source"]!!.jsonPrimitive.content).isEqualTo("segments")
         assertThat(chevronLayer["layout"]!!.jsonObject["symbol-spacing"]!!.jsonPrimitive.int).isEqualTo(90)
@@ -342,6 +342,119 @@ class MapStyleComposerTest {
     }
 
     @Test
+    fun `custom profile and layer settings drive raster route segments arrows and POI styling`() {
+        val base = catalog.profile("mtb")
+        val customCategory = com.rpbritton.mapapp.core.model.PoiCategoryDef(
+            key = "cafe",
+            title = "Cafe",
+            kinds = listOf("cafe", "bakery"),
+            icon = "parking",
+            color = "#123456",
+        )
+        val profile = base.copy(
+            mapTheme = base.mapTheme.copy(
+                spriteName = "custom",
+                userLocationColor = "#112233",
+                scrubMarkerColor = "#445566",
+                selectedTrailOpacity = 0.2,
+                selectedTrailWidthScale = 2.0,
+                trailAccessColor = "#111111",
+            ),
+            poiCategories = base.poiCategories + customCategory,
+        )
+        val layers = profile.layers.map { layer ->
+            when (layer.id) {
+                "strava-yearly" -> layer.copy(
+                    enabled = true,
+                    config = (layer.config as RasterLayerConfig).copy(
+                        minZoom = 5,
+                        maxZoom = 18,
+                        tileSize = 512,
+                    ),
+                )
+                "route" -> layer.copy(
+                    config = (layer.config as RouteLayerConfig).copy(
+                        color = "#AABBCC",
+                        widthScale = 2.0,
+                        arrowSpacingPx = 90,
+                        arrowColor = "#102030",
+                        arrowOutlineColor = "#304050",
+                    ),
+                )
+                "segments" -> layer.copy(
+                    config = (layer.config as SegmentsLayerConfig).copy(
+                        lineColor = "#778899",
+                        chevronColor = "#223344",
+                        chevronOutlineColor = "#334455",
+                        lineOpacity = 0.25,
+                        minZoom = 9,
+                    ),
+                )
+                "osm-direction-arrows" -> layer.copy(
+                    config = com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig(
+                        vectorLayer = "custom_layer",
+                        attribute = "dir",
+                        color = "#123123",
+                        outlineColor = "#321321",
+                        iconSizeScale = 1.2,
+                    ),
+                )
+                "water-sources" -> layer.copy(
+                    config = PoiLayerConfig(
+                        categories = listOf("cafe"),
+                        icon = "parking",
+                        color = "#00FF00",
+                        showLabels = false,
+                    ),
+                )
+                else -> layer
+            }
+        }
+        val style = compose(profile, layers)
+        assertThat(style["sprite"]!!.jsonPrimitive.content).endsWith("/sprites/custom")
+        assertThat(layerById(style, "user-location-dot")["paint"]!!.jsonObject["circle-color"]!!.jsonPrimitive.content)
+            .isEqualTo("#112233")
+        assertThat(layerById(style, "scrub-marker-dot")["paint"]!!.jsonObject["circle-color"]!!.jsonPrimitive.content)
+            .isEqualTo("#445566")
+        val selected = layerById(style, "selected-trail-highlight")["paint"]!!.jsonObject
+        assertThat(selected["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.2)
+        assertThat(selected["line-width"].toString()).contains("18.0")
+
+        val rasterSource = style["sources"]!!.jsonObject["raster-strava-yearly"]!!.jsonObject
+        assertThat(rasterSource["minzoom"]!!.jsonPrimitive.int).isEqualTo(5)
+        assertThat(rasterSource["maxzoom"]!!.jsonPrimitive.int).isEqualTo(18)
+        assertThat(rasterSource["tileSize"]!!.jsonPrimitive.int).isEqualTo(512)
+
+        val routePaint = layerById(style, "route-line")["paint"]!!.jsonObject
+        assertThat(routePaint["line-color"]!!.jsonPrimitive.content).isEqualTo("#AABBCC")
+        assertThat(routePaint["line-width"].toString()).contains("13.6")
+        val routeArrows = layerById(style, "route-arrows")
+        assertThat(routeArrows["layout"]!!.jsonObject["symbol-spacing"]!!.jsonPrimitive.int).isEqualTo(90)
+        assertThat(routeArrows["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
+            .isEqualTo("chevron-102030-304050")
+
+        val segmentsLine = layerById(style, "segments-line")
+        assertThat(segmentsLine["minzoom"]!!.jsonPrimitive.int).isEqualTo(9)
+        assertThat(segmentsLine["paint"]!!.jsonObject["line-color"]!!.jsonPrimitive.content).isEqualTo("#778899")
+        assertThat(segmentsLine["paint"]!!.jsonObject["line-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.25)
+        val segmentsChevrons = layerById(style, "segments-chevrons")
+        assertThat(segmentsChevrons["layout"]!!.jsonObject["icon-image"].toString()).contains("chevron-223344-334455")
+        assertThat(segmentsChevrons["layout"]!!.jsonObject["icon-image"].toString()).contains("chevron-both-223344-334455")
+
+        val arrows = layerById(style, "osm-direction-arrows-trail-direction-arrows")
+        assertThat(arrows["source-layer"]!!.jsonPrimitive.content).isEqualTo("custom_layer")
+        assertThat(arrows["filter"].toString()).contains("dir")
+        assertThat(arrows["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
+            .isEqualTo("chevron-123123-321321")
+
+        val cafeMarkers = layerById(style, "water-sources-poi-markers")
+        assertThat(cafeMarkers["filter"].toString()).contains("cafe")
+        assertThat(cafeMarkers["filter"].toString()).contains("bakery")
+        assertThat(cafeMarkers["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
+            .isEqualTo("marker-parking-00ff00")
+    }
+
+    @Test
     fun `style expressions obey MapLibre parsing rules`() {
         for (profile in catalog.profiles) {
             val style = compose(profile)
@@ -384,7 +497,12 @@ class MapStyleComposerTest {
             assertThat(File(dir, "0-255.pbf").exists()).isTrue()
         }
         assertThat(usedIcons).isNotEmpty()
-        assertThat(MapIconNames.all).containsAtLeastElementsIn(usedIcons)
+        val bundledIcons = usedIcons.filter { it in MapIconNames.all }
+        assertThat(MapIconNames.all).containsAtLeastElementsIn(bundledIcons)
+        val customIcons = usedIcons - MapIconNames.all
+        customIcons.forEach { icon ->
+            assertThat(icon).matches("(marker-[a-z-]+-[0-9a-f]{6}|chevron(-both)?-[0-9a-f]{6}-[0-9a-f]{6})")
+        }
     }
 
     private fun iconNames(value: JsonElement): Set<String> = when (value) {

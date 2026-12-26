@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.rpbritton.mapapp.core.designsystem.components.StatusChip
 import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.isValidHttpUrl
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerType
+import com.rpbritton.mapapp.core.model.layer.RasterLayerType
 
 @Composable
 internal fun LoginUrlField(
@@ -85,7 +85,7 @@ internal fun CookieDomainField(
 ) {
     val focusManager = LocalFocusManager.current
     var value by remember(cookieDomain) { mutableStateOf(cookieDomain.orEmpty()) }
-    fun valid(text: String): Boolean = text.isBlank() || HeatmapLayerType.COOKIE_DOMAIN_PATTERN.matches(text.trim())
+    fun valid(text: String): Boolean = text.isBlank() || RasterLayerType.COOKIE_DOMAIN_PATTERN.matches(text.trim())
     fun commit() {
         val next = value.trim().ifEmpty { null }
         if (next != cookieDomain) onChange(next)
@@ -123,6 +123,7 @@ internal fun LayerAuthCard(
     onClearSession: () -> Unit,
 ) {
     val needsReconnect = authState == OverlayAuthState.NEEDS_RECONNECT
+    val signedIn = authState == OverlayAuthState.READY
     val statusText = when {
         needsReconnect -> "Reconnect needed"
         loginUrl == null -> "No login URL"
@@ -167,20 +168,24 @@ internal fun LayerAuthCard(
             if (loginUrl != null) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(
-                        onClick = onLogin,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (needsReconnect) "Reconnect" else "Sign in", style = MaterialTheme.typography.labelMedium)
+                    if (!signedIn) {
+                        FilledTonalButton(
+                            onClick = onLogin,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(if (needsReconnect) "Reconnect" else "Sign in", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                    TextButton(
-                        onClick = onClearSession,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text("Forget session", style = MaterialTheme.typography.labelMedium)
+                    if (signedIn || needsReconnect) {
+                        TextButton(
+                            onClick = onClearSession,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text("Forget session", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
             }

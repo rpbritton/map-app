@@ -25,11 +25,11 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -119,10 +119,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "header") {
-                ScreenHeader(
-                    title = "Settings",
-                    subtitle = "profiles.yaml, storage and app info.",
-                )
+                ScreenHeader(title = "Settings", subtitle = "Profiles and offline storage.")
             }
 
             item(key = "profiles") {
@@ -130,31 +127,18 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 val activeProfile = catalog?.profile(state.settings.activeProfileKey)
                 SectionCard {
                     Column {
-                        Text("PROFILES FILE", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("PROFILES", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(10.dp))
-                        Text(
-                            "profiles.yaml",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                        Text("profiles.yaml", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         val profileCount = catalog?.profiles?.size ?: 0
                         Text(
-                            "$profileCount profiles · ${state.importedKeys.size} imported" +
-                                (activeProfile?.let { " · active: ${it.title}" } ?: ""),
+                            "$profileCount profiles · active: ${activeProfile?.title ?: "—"}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (activeProfile?.tagline?.isNotBlank() == true) {
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                activeProfile.tagline,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
-                            "Built-in profiles live together in the bundled profiles.yaml. Imported profiles are saved together in your app's profiles.yaml — never as separate files. Edit the active profile's layers, route placement, POI colours, heatmap presets/URLs and shared sign-in settings in Map → Layer settings.",
+                            "All profiles are stored together in this file. Add, rename or remove profiles in Map → Layer settings.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -181,17 +165,13 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Export profile", maxLines = 1)
+                                Text("Export", maxLines = 1)
                             }
                         }
                         val imported = state.importedKeys
                         if (imported.isNotEmpty()) {
                             Spacer(Modifier.height(14.dp))
-                            Text(
-                                "IN YOUR PROFILES.YAML",
-                                style = OverlineStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Text("IN PROFILES.YAML", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(4.dp))
                             for (key in imported.sorted()) {
                                 val profile = catalog?.profileOrNull(key)
@@ -259,12 +239,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                 tint = MaterialTheme.colorScheme.tertiary,
                             )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "${state.tileStats.pinnedTiles} pinned tiles · ${state.tileStats.unpinnedTiles} browse-cache tiles",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(
                             onClick = viewModel::clearBrowseCache,
@@ -287,7 +261,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         Text("map-app 0.1.0", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Offline-first outdoor map driven by profiles.yaml. Map tiles © OpenStreetMap contributors. Terrain: Mapzen / AWS Elevation Tiles (terrarium). Demo tiles cover Blackstrap Hill / Falmouth, Maine and Highland Mountain Bike Park, New Hampshire.",
+                            "Offline-first outdoor map configured by profiles.yaml. Map data © OpenStreetMap contributors. Terrain: Mapzen / AWS Elevation Tiles.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

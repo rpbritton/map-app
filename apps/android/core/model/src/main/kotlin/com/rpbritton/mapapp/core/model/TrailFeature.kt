@@ -57,6 +57,7 @@ data class TrailFeature(
     fun difficultyBadges(
         catalog: SportProfileCatalog,
         mapping: DifficultyMapping = catalog.defaultDifficultyMapping,
+        fallbackColorHex: String = FALLBACK_GRADE_COLOR,
     ): List<TrailDifficultyBadge> = buildList {
         mtbScale?.let { level ->
             val cls = mapping.classFor("mtb_scale", level.toString())
@@ -65,7 +66,7 @@ data class TrailFeature(
                 TrailDifficultyBadge(
                     title = "STS",
                     label = cls?.label ?: grade?.label ?: "S$level",
-                    colorHex = cls?.colorHex ?: grade?.colorHex ?: FALLBACK_GRADE_COLOR,
+                    colorHex = cls?.colorHex ?: grade?.colorHex ?: fallbackColorHex,
                 ),
             )
         }
@@ -76,7 +77,7 @@ data class TrailFeature(
                 TrailDifficultyBadge(
                     title = "IMBA",
                     label = cls?.label ?: grade?.label ?: "Level $level",
-                    colorHex = cls?.colorHex ?: grade?.colorHex ?: FALLBACK_GRADE_COLOR,
+                    colorHex = cls?.colorHex ?: grade?.colorHex ?: fallbackColorHex,
                 ),
             )
         }
@@ -88,7 +89,7 @@ data class TrailFeature(
                 TrailDifficultyBadge(
                     title = "SAC",
                     label = cls?.label ?: grade?.label ?: visibleAlternateSacLabel(sac),
-                    colorHex = cls?.colorHex ?: grade?.colorHex ?: FALLBACK_GRADE_COLOR,
+                    colorHex = cls?.colorHex ?: grade?.colorHex ?: fallbackColorHex,
                 ),
             )
         }

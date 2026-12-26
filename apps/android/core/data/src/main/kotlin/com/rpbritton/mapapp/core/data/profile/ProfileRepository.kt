@@ -4,6 +4,7 @@ import android.content.Context
 import com.rpbritton.mapapp.core.model.ProfilesYaml
 import com.rpbritton.mapapp.core.model.SportProfile
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
+import com.rpbritton.mapapp.core.model.UserProfilesDocument
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -13,9 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /**
- * Owns the map profiles. Built-in profiles come from the bundled `profiles.yaml`; imported
- * profiles are stored together in one app-private `profiles.yaml` file (never one file per
- * profile). The catalog is dynamic so import/delete takes effect everywhere immediately.
+ * Owns the map profiles. Built-in profiles come from the bundled `profiles.yaml`; custom profiles,
+ * built-in title overrides and built-in removals are stored together in one app-private
+ * `profiles.yaml` file (never one file per profile).
  */
 class ProfileRepository(
     private val userFile: File,
@@ -51,18 +52,18 @@ class ProfileRepository(
         _importedKeys = MutableStateFlow(loaded.importedKeys)
     }
 
-    /** Imports or replaces one or more profiles from a profiles YAML file. Built-in keys are reserved. */
+    /** Imports or replaces one or more custom profiles from a profiles YAML file. Built-in keys are reserved. */
     suspend fun importProfiles(yaml: String): Result<List<SportProfile>> = withContext(io) {
         runCatching {
             require(yaml.isNotBlank()) { "YAML is empty" }
             val parsed = SportProfileCatalog.parseYaml(yaml, difficultyMappingsYaml).profiles
             val reserved = parsed.firstOrNull { it.key in builtInKeys }
             require(reserved == null) { "Profile key '${reserved?.key}' belongs to a built-in profile" }
+            val doc = loadUserDocument()
             // Validate the merged catalog before writing so a bad import cannot break loading.
-            val merged = (loadUserProfiles() + parsed).associateBy { it.key }.values.toList()
-            combinedCatalog(merged)
-            userFile.parentFile?.mkdirs()
-            userFile.writeText(ProfilesYaml.encode(merged))
+            val merged = (doc.profiles + parsed).associateBy { it.key }.values.toList()
+            combinedCatalog(merged, doc.hiddenKeys)
+            writeDocument(merged, doc.hiddenKeys)
             reload()
             parsed
         }
@@ -75,19 +76,68 @@ class ProfileRepository(
         }
     }
 
-    /** Deletes an imported profile. Built-in profiles cannot be removed. */
-    suspend fun deleteImportedProfile(key: String): Boolean = withContext(io) {
-        if (key in builtInKeys) return@withContext false
-        val existing = loadUserProfiles()
-        val remaining = existing.filterNot { it.key == key }
-        if (remaining.size == existing.size) return@withContext false
-        if (remaining.isEmpty()) {
-            userFile.delete()
-        } else {
-            userFile.writeText(ProfilesYaml.encode(remaining))
+    /** Adds a custom profile copied from [baseKey] (or the current default) and makes it active. */
+    suspend fun createProfile(title: String, baseKey: String? = null): Result<SportProfile> = withContext(io) {
+        runCatching {
+            val trimmed = title.trim()
+            require(trimmed.isNotEmpty()) { "Profile name is required" }
+            val doc = loadUserDocument()
+            val current = combinedCatalog(doc.profiles, doc.hiddenKeys)
+            val base = current.profileOrNull(baseKey) ?: current.default
+            val existing = builtInKeys + doc.profiles.mapTo(HashSet()) { it.key }
+            var n = 1
+            while ("custom-$n" in existing) n++
+            val created = base.copy(key = "custom-$n", title = trimmed)
+            combinedCatalog(doc.profiles + created, doc.hiddenKeys)
+            writeDocument(doc.profiles + created, doc.hiddenKeys)
+            reload()
+            created
         }
+    }
+
+    /** Renames any visible profile while keeping its key stable. */
+    suspend fun renameProfile(key: String, title: String): Boolean = withContext(io) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return@withContext false
+        val current = _catalog.value.profileOrNull(key) ?: return@withContext false
+        if (current.title == trimmed) return@withContext true
+        val doc = loadUserDocument()
+        val nextProfiles = when {
+            doc.profiles.any { it.key == key } ->
+                doc.profiles.map { if (it.key == key) it.copy(title = trimmed) else it }
+            key in builtInKeys -> {
+                val builtIn = builtInCatalog.profiles.firstOrNull { it.key == key } ?: return@withContext false
+                doc.profiles + builtIn.copy(title = trimmed)
+            }
+            else -> return@withContext false
+        }
+        combinedCatalog(nextProfiles, doc.hiddenKeys)
+        writeDocument(nextProfiles, doc.hiddenKeys)
         reload()
         true
+    }
+
+    /** Removes any visible profile except the last remaining one. Built-in removals are remembered. */
+    suspend fun deleteProfile(key: String): Boolean = withContext(io) {
+        removeProfile(key, allowBuiltIn = true)
+    }
+
+    /** Deletes a custom profile; built-in profiles cannot be removed through the import list. */
+    suspend fun deleteImportedProfile(key: String): Boolean = withContext(io) {
+        removeProfile(key, allowBuiltIn = false)
+    }
+
+    private fun removeProfile(key: String, allowBuiltIn: Boolean): Boolean {
+        if (key in builtInKeys && !allowBuiltIn) return false
+        val doc = loadUserDocument()
+        val visible = combinedCatalog(doc.profiles, doc.hiddenKeys).profiles
+        if (visible.none { it.key == key }) return false
+        if (visible.size <= 1) return false
+        val nextProfiles = doc.profiles.filterNot { it.key == key }
+        val nextHidden = if (key in builtInKeys) doc.hiddenKeys + key else doc.hiddenKeys
+        writeDocument(nextProfiles, nextHidden)
+        reload()
+        return true
     }
 
     /** Reloads the user profiles file (useful after an external file change). */
@@ -102,8 +152,25 @@ class ProfileRepository(
     }
 
     private fun loadState(): LoadedState {
-        val userProfiles = loadUserProfiles()
-        return LoadedState(combinedCatalog(userProfiles), userProfiles.mapTo(LinkedHashSet()) { it.key })
+        val doc = loadUserDocument()
+        val catalog = runCatching { combinedCatalog(doc.profiles, doc.hiddenKeys) }.getOrElse { builtInCatalog }
+        return LoadedState(catalog, doc.profiles.mapTo(LinkedHashSet()) { it.key }.filterTo(LinkedHashSet()) { it !in builtInKeys })
+    }
+
+    private fun loadUserDocument(): UserProfilesDocument {
+        if (!userFile.isFile) return UserProfilesDocument(emptyList())
+        val raw = runCatching { userFile.readText() }.getOrNull() ?: return UserProfilesDocument(emptyList())
+        return runCatching { ProfilesYaml.decodeUserDocument(raw, difficultyMappingsYaml) }
+            .getOrDefault(UserProfilesDocument(emptyList()))
+    }
+
+    private fun writeDocument(profiles: List<SportProfile>, hiddenKeys: Set<String>) {
+        if (profiles.isEmpty() && hiddenKeys.isEmpty()) {
+            userFile.delete()
+            return
+        }
+        userFile.parentFile?.mkdirs()
+        userFile.writeText(ProfilesYaml.encode(profiles, hiddenKeys = hiddenKeys))
     }
 
     /** Older builds stored one file per imported profile under `filesDir/profiles/`; merge them once. */
@@ -119,28 +186,26 @@ class ProfileRepository(
         val parsed = docs.flatMap { raw ->
             runCatching { SportProfileCatalog.parseYaml(raw, difficultyMappingsYaml).profiles }.getOrNull().orEmpty()
         }.filter { it.key !in builtInKeys }.distinctBy { it.key }
-        if (parsed.isEmpty() || runCatching { combinedCatalog(parsed) }.isFailure) return
-        userFile.parentFile?.mkdirs()
-        userFile.writeText(ProfilesYaml.encode(parsed))
+        if (parsed.isEmpty() || runCatching { combinedCatalog(parsed, emptySet()) }.isFailure) return
+        writeDocument(parsed, emptySet())
         legacyDir.deleteRecursively()
     }
 
-    private fun combinedCatalog(userProfiles: List<SportProfile>): SportProfileCatalog =
-        SportProfileCatalog(
-            profiles = builtInCatalog.profiles + userProfiles,
-            defaultKey = builtInCatalog.defaultKey,
+    private fun combinedCatalog(userProfiles: List<SportProfile>, hiddenKeys: Set<String>): SportProfileCatalog {
+        val overrides = userProfiles.associateBy { it.key }
+        val custom = userProfiles.filter { it.key !in builtInKeys }
+        val visibleBuiltIns = builtInCatalog.profiles
+            .filter { it.key !in hiddenKeys }
+            .map { builtIn -> overrides[builtIn.key] ?: builtIn }
+        val profiles = visibleBuiltIns + custom
+        require(profiles.isNotEmpty()) { "At least one sport profile is required" }
+        val defaultKey = builtInCatalog.defaultKey.takeIf { key -> profiles.any { it.key == key } } ?: profiles.first().key
+        return SportProfileCatalog(
+            profiles = profiles,
+            defaultKey = defaultKey,
             difficultyMappings = builtInCatalog.difficultyMappings,
             defaultDifficultyMappingKey = builtInCatalog.defaultDifficultyMappingKey,
         )
-
-    private fun loadUserProfiles(): List<SportProfile> {
-        if (!userFile.isFile) return emptyList()
-        val raw = runCatching { userFile.readText() }.getOrNull() ?: return emptyList()
-        val parsed = runCatching { SportProfileCatalog.parseYaml(raw, difficultyMappingsYaml).profiles }
-            .getOrNull()
-            ?: return emptyList()
-        val candidates = parsed.filter { it.key !in builtInKeys }.distinctBy { it.key }
-        return if (runCatching { combinedCatalog(candidates) }.isSuccess) candidates else emptyList()
     }
 
     companion object {

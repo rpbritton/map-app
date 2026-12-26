@@ -44,13 +44,13 @@ import com.rpbritton.mapapp.core.model.RouteFormat
 import com.rpbritton.mapapp.core.model.TrailFeature
 import com.rpbritton.mapapp.core.model.TrailProfile
 
-/** Shared amber used for the route map overlay and its elevation profile. */
-internal val RouteAccentColor = Color(0xFFFFB300)
-
 @Composable
 internal fun RouteSummaryCard(
     route: Route,
     waypoints: List<GpxWaypoint>,
+    accentColor: Color,
+    waypointColor: Color,
+    waypointStrokeColor: Color,
     onFit: () -> Unit,
     onClose: () -> Unit,
     onScrub: (ElevationSample?) -> Unit,
@@ -93,9 +93,11 @@ internal fun RouteSummaryCard(
                 Spacer(Modifier.height(6.dp))
                 ScrubbableElevationProfile(
                     samples = route.elevationProfile,
-                    lineColor = RouteAccentColor,
+                    lineColor = accentColor,
                     chartHeight = 84.dp,
                     waypointMarkers = waypointMarkers,
+                    waypointColor = waypointColor,
+                    waypointStrokeColor = waypointStrokeColor,
                     onScrub = onScrub,
                     modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
                 )
@@ -111,6 +113,8 @@ internal fun TrailCard(
     trailProfile: TrailProfile?,
     profileLoading: Boolean,
     accentColor: Color,
+    waypointColor: Color,
+    waypointStrokeColor: Color,
     onScrub: (ElevationSample?) -> Unit,
     onFit: () -> Unit,
     canFit: Boolean,
@@ -185,6 +189,8 @@ internal fun TrailCard(
                             samples = trailProfile.samples,
                             lineColor = accentColor,
                             chartHeight = 96.dp,
+                            waypointColor = waypointColor,
+                            waypointStrokeColor = waypointStrokeColor,
                             onScrub = onScrub,
                             modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
                         )
@@ -199,6 +205,8 @@ internal fun TrailCard(
 @Composable
 internal fun WaypointCard(
     waypoint: GpxWaypoint,
+    color: Color,
+    iconOverrides: Map<String, String>,
     onClose: () -> Unit,
 ) {
     Card(
@@ -213,11 +221,11 @@ internal fun WaypointCard(
                     modifier = Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFD6336C)),
+                        .background(color),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = waypointIcon(waypoint),
+                        imageVector = waypointIcon(waypoint, iconOverrides),
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(22.dp),

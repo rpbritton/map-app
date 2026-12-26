@@ -26,12 +26,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.rpbritton.mapapp.core.designsystem.components.toColorOrNull
 import com.rpbritton.mapapp.core.map.MapGeoJson
 import com.rpbritton.mapapp.core.map.MapRouteLine
 import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.GpxTrack
 import com.rpbritton.mapapp.core.model.LatLng
+import com.rpbritton.mapapp.core.model.MapThemeConfig
 import com.rpbritton.mapapp.core.model.Route
+import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -70,6 +73,7 @@ private data class PreviewKey(
     val bounds: GeoBounds,
     val pointsHash: Int,
     val styleHash: Int,
+    val routeStyleHash: Int,
 )
 
 /**
@@ -81,18 +85,26 @@ fun RouteMapPreview(
     route: Route,
     track: GpxTrack?,
     styleJson: String,
+    theme: MapThemeConfig,
+    routeConfig: RouteLayerConfig,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val points = remember(track) { track?.latLngs.orEmpty() }
-    val cacheKey = remember(route.id, route.bounds, points, styleJson) {
-        PreviewKey(route.id, route.bounds, points.hashCode(), styleJson.hashCode())
+    val cacheKey = remember(route.id, route.bounds, points, styleJson, theme, routeConfig) {
+        PreviewKey(
+            route.id,
+            route.bounds,
+            points.hashCode(),
+            styleJson.hashCode(),
+            (theme.hashCode() * 31 + routeConfig.hashCode()),
+        )
     }
     var bitmap by remember(cacheKey) { mutableStateOf(RoutePreviewCache.get(cacheKey)) }
 
     LaunchedEffect(cacheKey) {
         if (bitmap != null || points.size < 2) return@LaunchedEffect
-        val previewStyle = withPreviewRoute(styleJson, points)
+        val previewStyle = withPreviewRoute(styleJson, points, theme, routeConfig)
         val bounds = LatLngBounds.Builder()
             .include(MapLibreLatLng(route.bounds.north, route.bounds.west))
             .include(MapLibreLatLng(route.bounds.south, route.bounds.east))
@@ -127,7 +139,7 @@ fun RouteMapPreview(
     Box(
         modifier = modifier
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
-            .background(Color(0xFFE9F0E5)),
+            .background(theme.previewBackgroundColor.toColorOrNull() ?: Color(0xFFE9F0E5)),
     ) {
         val snapped = bitmap
         if (snapped != null) {
@@ -138,13 +150,18 @@ fun RouteMapPreview(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            RouteOutlineFallback(points = points, modifier = Modifier.fillMaxSize())
+            RouteOutlineFallback(points = points, theme = theme, routeConfig = routeConfig, modifier = Modifier.fillMaxSize())
         }
     }
 }
 
-/** Injects the route's GeoJSON source and amber outline layers into the composed style JSON. */
-private fun withPreviewRoute(styleJson: String, points: List<LatLng>): String {
+/** Injects the route's GeoJSON source and configured preview line layers into the composed style JSON. */
+private fun withPreviewRoute(
+    styleJson: String,
+    points: List<LatLng>,
+    theme: MapThemeConfig,
+    routeConfig: RouteLayerConfig,
+): String {
     val root = Json.parseToJsonElement(styleJson).jsonObject
     val routeCollection = Json.parseToJsonElement(
         MapGeoJson.routes(
@@ -185,9 +202,9 @@ private fun withPreviewRoute(styleJson: String, points: List<LatLng>): String {
                 put(
                     "paint",
                     buildJsonObject {
-                        put("line-color", "#FFFFFF")
-                        put("line-width", 8.0)
-                        put("line-opacity", 0.9)
+                        put("line-color", routeConfig.casingColor)
+                        put("line-width", routeConfig.casingWidth)
+                        put("line-opacity", routeConfig.casingOpacity)
                     },
                 )
             },
@@ -207,9 +224,9 @@ private fun withPreviewRoute(styleJson: String, points: List<LatLng>): String {
                 put(
                     "paint",
                     buildJsonObject {
-                        put("line-color", "#FFB300")
-                        put("line-width", 4.5)
-                        put("line-opacity", 0.95)
+                        put("line-color", routeConfig.color)
+                        put("line-width", routeConfig.previewWidth * routeConfig.widthScale)
+                        put("line-opacity", routeConfig.opacity)
                     },
                 )
             },
@@ -228,13 +245,18 @@ private fun withPreviewRoute(styleJson: String, points: List<LatLng>): String {
 
 /** Instant fallback: paper-like map card with the GPX polyline and start/end dots. */
 @Composable
-private fun RouteOutlineFallback(points: List<LatLng>, modifier: Modifier = Modifier) {
+private fun RouteOutlineFallback(
+    points: List<LatLng>,
+    theme: MapThemeConfig,
+    routeConfig: RouteLayerConfig,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
-        drawRect(Color(0xFFE9F0E5))
+        drawRect(theme.previewBackgroundColor.toColorOrNull() ?: Color(0xFFE9F0E5))
         val w = size.width
         val h = size.height
         // Soft cartographic contour bands so the card reads as a map even before the snapshot.
-        val contourColor = Color(0xFFD6E2D1)
+        val contourColor = theme.previewContourColor.toColorOrNull() ?: Color(0xFFD6E2D1)
         for (i in 1..4) {
             val y = h * (0.18f + i * 0.17f)
             drawLine(contourColor, Offset(0f, y), Offset(w, y - 14f * i), strokeWidth = 1.2.dp.toPx())
@@ -261,13 +283,25 @@ private fun RouteOutlineFallback(points: List<LatLng>, modifier: Modifier = Modi
                 lineTo(p.x, p.y)
             }
         }
-        drawPath(path, Color.White, style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        drawPath(path, Color(0xFFFFB300), style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(
+            path,
+            routeConfig.casingColor.toColorOrNull() ?: Color.White,
+            style = Stroke(width = routeConfig.casingWidth.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            path,
+            routeConfig.color.toColorOrNull() ?: Color(0xFFFFB300),
+            style = Stroke(
+                width = (routeConfig.previewWidth * routeConfig.widthScale).dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
+        )
         val start = project(points.first())
         val end = project(points.last())
         drawCircle(Color.White, radius = 5.5.dp.toPx(), center = start)
-        drawCircle(Color(0xFF2E6B3E), radius = 3.5.dp.toPx(), center = start)
+        drawCircle(theme.routeStartColor.toColorOrNull() ?: Color(0xFF2E6B3E), radius = 3.5.dp.toPx(), center = start)
         drawCircle(Color.White, radius = 5.5.dp.toPx(), center = end)
-        drawCircle(Color(0xFFB25A1C), radius = 3.5.dp.toPx(), center = end)
+        drawCircle(theme.routeEndColor.toColorOrNull() ?: Color(0xFFB25A1C), radius = 3.5.dp.toPx(), center = end)
     }
 }

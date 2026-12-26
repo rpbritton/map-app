@@ -25,16 +25,15 @@ class OfflineCachePlannerTest {
     private fun layer(
         id: String,
         enabled: Boolean,
-        urlKey: String,
+        name: String,
         domain: String? = null,
     ): String = buildString {
         appendLine("- id: $id")
-        appendLine("  kind: heatmap")
+        appendLine("  kind: raster")
         appendLine("  title: $id")
         appendLine("  enabled: $enabled")
         appendLine("  settings:")
-        appendLine("    tile_url: \"https://tiles.example.com/$urlKey/{z}/{x}/{y}.png\"")
-        appendLine("    url_key: $urlKey")
+        appendLine("    tile_url: \"https://tiles.example.com/$name/{z}/{x}/{y}.png\"")
         if (domain != null) {
             appendLine("    login_url: \"https://www.$domain/login\"")
             appendLine("    cookie_domain: $domain")
@@ -70,14 +69,49 @@ class OfflineCachePlannerTest {
         val yearlyUrl = "https://tiles.example.com/yearly/{z}/{x}/{y}.png"
         val monthlyUrl = "https://tiles.example.com/monthly/{z}/{x}/{y}.png"
         assertThat(refs).containsExactly(
-            OfflineCachePlanner.OverlaySourceRef(exampleAuth, "yearly", yearlyUrl),
-            OfflineCachePlanner.OverlaySourceRef(exampleAuth, "monthly", monthlyUrl),
-            OfflineCachePlanner.OverlaySourceRef(otherAuth, "yearly", yearlyUrl),
+            OfflineCachePlanner.OverlaySourceRef(exampleAuth, yearlyUrl),
+            OfflineCachePlanner.OverlaySourceRef(exampleAuth, monthlyUrl),
+            OfflineCachePlanner.OverlaySourceRef(otherAuth, yearlyUrl),
         ).inOrder()
         assertThat(refs.map { it.cacheKey }).containsExactly(
-            TileCatalog.overlaySource(exampleAuth, "yearly", yearlyUrl),
-            TileCatalog.overlaySource(exampleAuth, "monthly", monthlyUrl),
-            TileCatalog.overlaySource(otherAuth, "yearly", yearlyUrl),
+            TileCatalog.overlaySource(exampleAuth, yearlyUrl),
+            TileCatalog.overlaySource(exampleAuth, monthlyUrl),
+            TileCatalog.overlaySource(otherAuth, yearlyUrl),
         ).inOrder()
+    }
+
+    @Test
+    fun `profile offline defaults and raster layer ranges drive offline planning`() {
+        val yaml = """
+            key: a
+            title: A
+            offline:
+              buffer_min_km: 1
+              buffer_max_km: 8
+              buffer_default_km: 4
+              base_min_zoom: 8
+              base_max_zoom: 14
+              terrain_min_zoom: 7
+              terrain_max_zoom: 12
+              contours_min_zoom: 10
+              contours_max_zoom: 13
+              estimated_overlay_bytes: 33000
+            layers:
+              - id: tiles
+                kind: raster
+                settings:
+                  tile_url: "https://tiles.example.com/yearly/{z}/{x}/{y}.png"
+                  offline_min_zoom: 9
+                  offline_max_zoom: 16
+            legends: []
+        """.trimIndent()
+        val catalog = SportProfileCatalog.parseYaml(yaml)
+        val settings = AppSettings()
+        assertThat(OfflineCachePlanner.bufferKm(settings, catalog)).isEqualTo(4)
+        assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_BASE]).isEqualTo(8..14)
+        assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_TERRAIN]).isEqualTo(7..12)
+        assertThat(OfflineCachePlanner.estimatedOverlayBytes(catalog)).isEqualTo(33_000)
+        val ref = OfflineCachePlanner.overlaySources(settings, catalog).single()
+        assertThat(ref.zoomRange).isEqualTo(9..16)
     }
 }

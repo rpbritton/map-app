@@ -100,7 +100,8 @@ class SettingsViewModel(
     /** Reads the active profile YAML and hands the export payload back to the screen. */
     fun exportActiveProfile(onReady: (fileName: String, yaml: String) -> Unit) {
         viewModelScope.launch {
-            val key = _state.value.settings.activeProfileKey
+            val catalog = profileRepository.catalog.value
+            val key = catalog.profile(_state.value.settings.activeProfileKey).key
             val yaml = profileRepository.exportProfile(key)
             if (yaml == null) {
                 _state.update { it.copy(message = "Could not export profile '$key'") }

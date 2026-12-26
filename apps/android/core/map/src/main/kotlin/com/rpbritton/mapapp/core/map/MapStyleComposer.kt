@@ -81,19 +81,19 @@ object MapStyleComposer {
     ): String {
         val tiles = tileBaseUrl.trimEnd('/')
         val spriteRoot = tiles.removeSuffix("/tiles")
-        val baseRaw = source.assetJson("map_style/base.json")
+        val baseRaw = source.assetJson(profile.mapTheme.baseStyleAsset)
             .replace(TILES_TOKEN, tiles)
             .replace(GLYPHS_TOKEN, glyphBaseUrl.trimEnd('/'))
-            .replace(SPRITE_TOKEN, "$spriteRoot/sprites/mapapp")
+            .replace(SPRITE_TOKEN, "$spriteRoot/sprites/${profile.mapTheme.spriteName}")
         val base = MapStyleJson.parseObject(baseRaw)
         val templates = base["layers"]?.jsonArray?.filterIsInstance<JsonObject>()
             .orEmpty()
             .associateBy { it["id"]?.let(::stringContent) ?: "" }
+            .toMutableMap()
+        applyMarkerColors(templates, profile)
 
         val sources = LinkedHashMap<String, JsonElement>()
-        for ((key, value) in base["sources"]?.jsonObject.orEmpty()) {
-            if (!key.startsWith("heatmap-")) sources[key] = value
-        }
+        for ((key, value) in base["sources"]?.jsonObject.orEmpty()) sources[key] = value
 
         val context = LayerStyleContext(
             source = source,
@@ -118,11 +118,7 @@ object MapStyleComposer {
         }
         context.ensureSelectedTrailHighlight()
 
-        if (context.routeRendered && context.routeShowArrows) {
-            templates[MapLayerIds.ROUTE_ARROWS]?.let {
-                context.overlayLayers.add(0, context.rename(it, MapLayerIds.ROUTE_ARROWS))
-            }
-        }
+        context.routeArrowLayer?.let { context.overlayLayers.add(0, it) }
 
         val allLayers = ArrayList<JsonElement>()
         templates[MapLayerIds.BACKGROUND]?.let { allLayers += context.rename(it, MapLayerIds.BACKGROUND) }
@@ -137,6 +133,11 @@ object MapStyleComposer {
 
         val metadata = LinkedHashMap<String, JsonElement>()
         base["metadata"]?.jsonObject?.forEach { (key, value) -> metadata[key] = value }
+        metadata["map-app:hillshade"] = buildJsonObject {
+            put("flat", profile.mapTheme.hillshadeFlat)
+            put("tilted", profile.mapTheme.hillshadeTilted)
+            put("reference_tilt", profile.mapTheme.hillshadeReferenceTilt)
+        }
         if (context.customIcons.isNotEmpty()) {
             metadata["map-app:icons"] = buildJsonObject {
                 for ((name, spec) in context.customIcons) put(name, spec)
@@ -156,6 +157,31 @@ object MapStyleComposer {
             put("name", "map-app ${profile.key}")
         }
         return out.toString()
+    }
+
+    private fun applyMarkerColors(templates: MutableMap<String, JsonObject>, profile: SportProfile) {
+        fun patch(id: String, color: String) {
+            val layer = templates[id] ?: return
+            val paint = layer["paint"]?.jsonObject ?: return
+            templates[id] = JsonObject(
+                layer + ("paint" to JsonObject(paint + ("circle-color" to kotlinx.serialization.json.JsonPrimitive(color)))),
+            )
+        }
+        patch(MapLayerIds.USER_LOCATION_HALO, profile.mapTheme.userLocationColor)
+        patch(MapLayerIds.USER_LOCATION_DOT, profile.mapTheme.userLocationColor)
+        patch(MapLayerIds.SCRUB_MARKER_HALO, profile.mapTheme.scrubMarkerColor)
+        patch(MapLayerIds.SCRUB_MARKER_DOT, profile.mapTheme.scrubMarkerColor)
+        templates[MapLayerIds.SELECTED_TRAIL_HIGHLIGHT]?.let { layer ->
+            val paint = layer["paint"]?.jsonObject ?: return@let
+            val updated = LinkedHashMap<String, kotlinx.serialization.json.JsonElement>(paint)
+            updated["line-opacity"] = kotlinx.serialization.json.JsonPrimitive(
+                profile.mapTheme.selectedTrailOpacity.coerceIn(0.0, 1.0),
+            )
+            paint["line-width"]?.let {
+                updated["line-width"] = MapStyleJson.scaleZoomInterpolate(it, profile.mapTheme.selectedTrailWidthScale)
+            }
+            templates[MapLayerIds.SELECTED_TRAIL_HIGHLIGHT] = JsonObject(layer + ("paint" to JsonObject(updated)))
+        }
     }
 
     private fun stringContent(element: JsonElement): String? =

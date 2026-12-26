@@ -110,12 +110,16 @@ class OfflineDownloadWorker(
             val settings = settingsRepository.settings.first()
             val catalog = profileRepository.catalog.value
             val bufferKm = OfflineCachePlanner.bufferKm(settings, catalog)
-            val heatmapSources = OfflineCachePlanner.overlaySources(settings, catalog)
-                .mapNotNull { ref -> overlayRepository.overlaySourceKey(ref.providerKey, ref.urlKey, ref.urlHash) }
+            val overlayRefs = OfflineCachePlanner.overlaySources(settings, catalog)
+                .mapNotNull { ref ->
+                    overlayRepository.overlaySourceKey(ref.providerKey, ref.urlHash)?.let { key -> key to ref.zoomRange }
+                }
             val spec = CorridorCalculator.spec(
                 routeBounds = GeoBounds(entity.south, entity.west, entity.north, entity.east),
                 bufferKm = bufferKm,
-                extraOverlaySources = heatmapSources,
+                extraOverlaySources = overlayRefs.map { it.first },
+                overlayZoomRanges = overlayRefs.toMap(),
+                coreZoomRanges = OfflineCachePlanner.coreZoomRanges(catalog),
             )
 
             dao.updateProgressIfRequested(routeId, OfflineState.DOWNLOADING.name, 0f, 0, 0)
@@ -167,7 +171,7 @@ class OfflineDownloadWorker(
                     }
                     Result.success()
                 }
-                is OfflineDownloadResult.AuthRequired -> fail(routeId, "Overlay sign-in required — reconnect in Settings")
+                is OfflineDownloadResult.AuthRequired -> fail(routeId, "Layer sign-in required — reconnect in Layer settings")
                 is OfflineDownloadResult.Failed -> {
                     if (result.message == CANCELLED_MESSAGE) {
                         cleanup(routeId)

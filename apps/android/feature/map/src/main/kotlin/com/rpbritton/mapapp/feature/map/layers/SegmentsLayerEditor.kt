@@ -90,11 +90,58 @@ object SegmentsLayerEditor : LayerEditor {
             checked = config.dedupe,
             onCheckedChange = { onConfig(config.copy(dedupe = it)) },
         )
+        Text("LINE & CHEVRONS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HexColorField("Line colour", config.lineColor, onChange = { onConfig(config.copy(lineColor = it)) })
+        HexColorField("Chevron colour", config.chevronColor, onChange = { onConfig(config.copy(chevronColor = it)) })
+        HexColorField("Chevron outline", config.chevronOutlineColor, onChange = { onConfig(config.copy(chevronOutlineColor = it)) })
+        OpacityAndSpacing(
+            opacity = config.lineOpacity,
+            onOpacity = { onConfig(config.copy(lineOpacity = it)) },
+            opacityLabel = "Line opacity",
+        )
         OpacityAndSpacing(
             opacity = config.opacity,
             onOpacity = { onConfig(config.copy(opacity = it)) },
+            opacityLabel = "Chevron opacity",
             spacing = config.spacingPx,
             onSpacing = { onConfig(config.copy(spacingPx = it)) },
+            spacingDefault = 65,
+        )
+        NumberPairRow(
+            leftLabel = "Width scale",
+            left = config.widthScale,
+            rightLabel = "Chevron scale",
+            right = config.chevronSizeScale,
+            integer = false,
+            onLeft = { onConfig(config.copy(widthScale = it.coerceIn(0.25, 4.0))) },
+            onRight = { onConfig(config.copy(chevronSizeScale = it.coerceIn(0.25, 4.0))) },
+        )
+        NumberPairRow(
+            leftLabel = "Min zoom",
+            left = config.minZoom.toDouble(),
+            rightLabel = "Request ms",
+            right = config.requestIntervalMs.toDouble(),
+            onLeft = { onConfig(config.copy(minZoom = it.toInt().coerceIn(0, 22))) },
+            onRight = { onConfig(config.copy(requestIntervalMs = it.toLong().coerceAtLeast(0L))) },
+        )
+        Text("CLEANUP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NumberPairRow(
+            leftLabel = "Min length (m)",
+            left = config.minSegmentLengthMeters,
+            rightLabel = "Match tolerance (m)",
+            right = config.matchToleranceMeters,
+            integer = false,
+            onLeft = { onConfig(config.copy(minSegmentLengthMeters = it.coerceAtLeast(0.0))) },
+            onRight = { onConfig(config.copy(matchToleranceMeters = it.coerceAtLeast(0.1))) },
+        )
+        NumberPairRow(
+            leftLabel = "Overlap threshold",
+            left = config.overlapThreshold,
+            rightLabel = "Simplify (m)",
+            right = config.simplifyToleranceMeters,
+            integer = false,
+            onLeft = { onConfig(config.copy(overlapThreshold = it.coerceIn(0.0, 1.0))) },
+            onRight = { onConfig(config.copy(simplifyToleranceMeters = it.coerceAtLeast(0.0))) },
         )
     }
 }

@@ -34,17 +34,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": [
-          "match",
-          ["get", "class"],
-          "track", "#1E88D4",
-          "cycleway", "#4FAF38",
-          "path", "#7A3E8F",
-          "footway", "#A5AEB5",
-          "pedestrian", "#A5AEB5",
-          "steps", "#8F989E",
-          "#A9A296"
-        ],
+        "line-color": "__TRAIL_COLOR__",
         "line-width": [
           "interpolate",
           ["linear"],
@@ -120,15 +110,7 @@
         "symbol-avoid-edges": true
       },
       "paint": {
-        "text-color": [
-          "match",
-          ["get", "class"],
-          "track", "#1B6FBA",
-          "cycleway", "#3F8F35",
-          "path", "#6A367F",
-          "footway", "#6F6A60",
-          "#5F5A52"
-        ],
+        "text-color": "__TRAIL_LABEL_COLOR__",
         "text-halo-color": "#FFFFFF",
         "text-halo-width": 2.0,
         "text-halo-blur": 0.3,

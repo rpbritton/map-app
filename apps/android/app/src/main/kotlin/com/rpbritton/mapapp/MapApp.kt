@@ -34,6 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +60,8 @@ import com.rpbritton.mapapp.feature.routes.RoutesScreen
 import com.rpbritton.mapapp.feature.routes.RoutesViewModel
 import com.rpbritton.mapapp.feature.settings.SettingsScreen
 import com.rpbritton.mapapp.feature.settings.SettingsViewModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 private object Destinations {
     const val ROUTES = "routes"
@@ -75,14 +82,31 @@ fun MapApp(container: DataGraph) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = topTabs.any { it.route == currentRoute }
+    var authOverlay by remember { mutableStateOf(false) }
+    val showBottomBar = topTabs.any { it.route == currentRoute } && !authOverlay
     val mapFocus by container.mapFocus.collectAsStateWithLifecycle()
     val pendingRouteOpen by container.pendingRouteOpen.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var navRestored by rememberSaveable { mutableStateOf(false) }
+    val navigateTopLevel: (String) -> Unit = { route ->
+        navController.navigateTopLevel(route)
+        scope.launch { container.settingsRepository.setLastTab(route) }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!navRestored) {
+            navRestored = true
+            val lastTab = runCatching { container.settingsRepository.settings.first().lastTab }.getOrNull()
+            if (lastTab != null && topTabs.any { it.route == lastTab } && lastTab != Destinations.ROUTES) {
+                navController.navigateTopLevel(lastTab)
+            }
+        }
+    }
 
     LaunchedEffect(pendingRouteOpen) {
         if (pendingRouteOpen != null) {
-            navController.navigateTopLevel(Destinations.MAP)
+            navigateTopLevel(Destinations.MAP)
             container.pendingRouteOpen.value = null
         }
     }
@@ -93,7 +117,7 @@ fun MapApp(container: DataGraph) {
         bottomBar = {
             if (showBottomBar) {
                 FloatingNavBar(currentRoute = currentRoute) { route ->
-                    navController.navigateTopLevel(route)
+                    navigateTopLevel(route)
                 }
             }
         },
@@ -122,7 +146,7 @@ fun MapApp(container: DataGraph) {
                         glyphBaseUrl = container.glyphBaseUrl,
                         onOpenRoute = { routeId ->
                             container.mapFocus.value = routeId
-                            navController.navigateTopLevel(Destinations.MAP)
+                            navigateTopLevel(Destinations.MAP)
                         },
                         onShareFile = { file -> GpxShare.launch(context, file) },
                     )
@@ -147,6 +171,7 @@ fun MapApp(container: DataGraph) {
                     focusRouteId = mapFocus,
                     onFocusConsumed = { container.mapFocus.value = null },
                     bottomContentPadding = padding.calculateBottomPadding(),
+                    onLoginActiveChanged = { authOverlay = it },
                 )
             }
             composable(Destinations.SETTINGS) {

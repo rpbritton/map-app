@@ -20,18 +20,18 @@ object TileCatalog {
     const val DIRECT_PROVIDER = "direct"
 
     /**
-     * Cache key for an inline heatmap tile source. The URL hash keeps distinct URLs isolated even
-     * when different profiles reuse a friendly `url_key`; provider id still groups shared auth.
+     * Cache key for an inline raster tile source. The URL hash is derived from the full tile URL,
+     * so equal URLs share cached tiles regardless of layer name and distinct URLs never collide.
      */
-    fun overlaySource(providerId: String?, urlKey: String, tileUrl: String): String =
-        overlaySourceKey(providerId ?: DIRECT_PROVIDER, urlKey, overlayUrlHash(tileUrl))
+    fun overlaySource(providerId: String?, tileUrl: String): String =
+        overlaySourceKey(providerId ?: DIRECT_PROVIDER, overlayUrlHash(tileUrl))
 
-    fun overlaySourceKey(providerId: String, urlKey: String, urlHash: String): String =
-        "$SOURCE_OVERLAY_PREFIX:$providerId:$urlKey:$urlHash"
+    fun overlaySourceKey(providerId: String, urlHash: String): String =
+        "$SOURCE_OVERLAY_PREFIX:$providerId:$urlHash"
 
     /** Path under `/tiles/overlay/` used in the compiled MapLibre style. */
-    fun overlayTilePath(providerId: String?, urlKey: String, tileUrl: String): String =
-        "${providerId ?: DIRECT_PROVIDER}/$urlKey/${overlayUrlHash(tileUrl)}"
+    fun overlayTilePath(providerId: String?, tileUrl: String): String =
+        "${providerId ?: DIRECT_PROVIDER}/${overlayUrlHash(tileUrl)}"
 
     fun overlayUrlHash(tileUrl: String): String = urlHash(tileUrl)
 

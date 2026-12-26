@@ -43,10 +43,10 @@ class TileHttpServerTest {
     @Before
     fun setUp() {
         store = InMemoryTileStore()
-        startServer(overlayKey = { provider, urlKey, hash -> "overlay:$provider:$urlKey:$hash" })
+        startServer(overlayKey = { provider, hash -> "overlay:$provider:$hash" })
     }
 
-    private fun startServer(overlayKey: (String, String, String) -> String?) {
+    private fun startServer(overlayKey: (String, String) -> String?) {
         server = TileHttpServer(
             tileStore = store,
             upstream = upstream,
@@ -125,13 +125,13 @@ class TileHttpServerTest {
     @Test
     fun `auth errors surface as 401 json and are not cached`() {
         upstreamHandler = { TileFetch.AuthRequired("token expired") }
-        val resp = get("/tiles/overlay/test/weekly/h1/12/2156/1438.png")
+        val resp = get("/tiles/overlay/test/h1/12/2156/1438.png")
         assertThat(resp.code).isEqualTo(401)
         assertThat(String(resp.body)).contains("auth_required")
         assertThat(String(resp.body)).contains("token expired")
         assertThat(store.stats().totalTiles).isEqualTo(0)
         // Overlay requests are resolved through the alias to the active provider source key.
-        assertThat(requested.single().source).isEqualTo("overlay:test:weekly:h1")
+        assertThat(requested.single().source).isEqualTo("overlay:test:h1")
     }
 
     @Test
@@ -145,15 +145,15 @@ class TileHttpServerTest {
     @Test
     fun `overlay alias resolves active provider and 404s when none configured`() {
         upstreamHandler = { TileFetch.Data(TileData(byteArrayOf(1), TileFormat.PNG, gzip = false)) }
-        val ok = get("/tiles/overlay/test/yearly/h2/11/1078/719.png")
+        val ok = get("/tiles/overlay/test/h2/11/1078/719.png")
         assertThat(ok.code).isEqualTo(200)
-        assertThat(requested.single()).isEqualTo(TileKey("overlay:test:yearly:h2", TileCoord(11, 1078, 719)))
+        assertThat(requested.single()).isEqualTo(TileKey("overlay:test:h2", TileCoord(11, 1078, 719)))
 
         server.stop()
-        startServer(overlayKey = { _, _, _ -> null })
-        assertThat(get("/tiles/overlay/test/weekly/h1/11/1078/719.png").code).isEqualTo(404)
-        assertThat(get("/tiles/overlay/test/monthly/h2/11/1078/719.png").code).isEqualTo(404)
-        assertThat(get("/tiles/overlay/test/never/h3/11/1078/719.png").code).isEqualTo(404)
+        startServer(overlayKey = { _, _ -> null })
+        assertThat(get("/tiles/overlay/test/h1/11/1078/719.png").code).isEqualTo(404)
+        assertThat(get("/tiles/overlay/test/h2/11/1078/719.png").code).isEqualTo(404)
+        assertThat(get("/tiles/overlay/test/h3/11/1078/719.png").code).isEqualTo(404)
     }
 
     @Test

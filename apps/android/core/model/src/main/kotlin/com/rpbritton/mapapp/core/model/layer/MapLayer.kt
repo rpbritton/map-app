@@ -25,7 +25,7 @@ enum class MapLayerKind(val key: String, val title: String) {
     TOPO("topo", "Topo map"),
     TRAILS("trails", "Trails"),
     POIS("pois", "POIs"),
-    HEATMAP("heatmap", "Heatmap"),
+    RASTER("raster", "Raster tiles"),
     SEGMENTS("segments", "Segments"),
     ROUTE("route", "Route"),
     ARROWS("arrows", "OSM arrows"),
@@ -50,7 +50,7 @@ object MapLayerTypes {
         TopoLayerType,
         TrailsLayerType,
         PoiLayerType,
-        HeatmapLayerType,
+        RasterLayerType,
         SegmentsLayerType,
         RouteLayerType,
         ArrowsLayerType,
@@ -61,8 +61,13 @@ object MapLayerTypes {
     fun type(kind: MapLayerKind): MapLayerType = byKind[kind] ?: error("No layer type for ${kind.key}")
 
     fun parse(id: String, kindKey: String, settings: YamlMap): MapLayerConfig {
-        val kind = MapLayerKind.entries.firstOrNull { it.key == kindKey }
-            ?: error("Layer '$id' has unknown kind '$kindKey'")
+        val legacyRaster = kindKey == "heatmap"
+        val kind = if (legacyRaster) {
+            MapLayerKind.RASTER
+        } else {
+            MapLayerKind.entries.firstOrNull { it.key == kindKey }
+                ?: error("Layer '$id' has unknown kind '$kindKey'")
+        }
         if (kind == MapLayerKind.ARROWS && settings.optStr("source") == SegmentsLayerType.LEGACY_TRAIL_HINTS) {
             return SegmentsLayerType.parse(id, settings)
         }

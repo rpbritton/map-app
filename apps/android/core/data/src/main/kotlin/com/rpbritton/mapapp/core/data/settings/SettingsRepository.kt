@@ -9,10 +9,13 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.rpbritton.mapapp.core.model.AppSettings
+import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.ProfileSettings
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
+import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -43,6 +46,12 @@ class SettingsRepository(context: Context) {
         settings.updateProfile(profileKey) { it.copy(layerStack = layers) }
     }
 
+    suspend fun setLastRouteId(routeId: String?) = mutate { it.copy(lastRouteId = routeId) }
+
+    suspend fun setMapCamera(camera: MapCameraState) = mutate { it.copy(mapCamera = camera) }
+
+    suspend fun setLastTab(tab: String) = mutate { it.copy(lastTab = tab) }
+
     private suspend fun mutate(transform: (AppSettings) -> AppSettings): Unit {
         store.edit { prefs ->
             val next = transform(decode(prefs)).normalized()
@@ -58,9 +67,12 @@ class SettingsRepository(context: Context) {
     private fun decode(prefs: Preferences): AppSettings {
         val encoded = prefs[KEY_SETTINGS]
         if (encoded != null) {
-            // Earlier stored stacks serialized HeatmapLayerConfig's named URL selector as
-            // "period"; it is now the arbitrary "url_key". Migrate the JSON shape on read.
-            val migrated = encoded.replace("\"period\":", "\"url_key\":")
+            // Earlier stored stacks used HeatmapLayerConfig ("type":"heatmap") and named URL
+            // selectors ("period"/"url_key"). Migrate to the generic raster layer; url_key is now
+            // ignored because cache identity is derived from tile_url.
+            val migrated = encoded
+                .replace("\"type\":\"heatmap\"", "\"type\":\"raster\"")
+                .replace("\"period\":", "\"url_key\":")
             return runCatching { json.decodeFromString(settingsSerializer, migrated) }
                 .map(::migrateLegacyLayers)
                 .getOrDefault(defaults)
@@ -79,7 +91,9 @@ class SettingsRepository(context: Context) {
         val activeKey = prefs[KEY_LEGACY_ACTIVE_PROFILE] ?: defaults.activeProfileKey
         val legacyStacks = prefs[KEY_LEGACY_LAYER_STACKS]
             ?.let { raw ->
-                val migrated = raw.replace("\"period\":", "\"url_key\":")
+                val migrated = raw
+                    .replace("\"type\":\"heatmap\"", "\"type\":\"raster\"")
+                    .replace("\"period\":", "\"url_key\":")
                 runCatching { json.decodeFromString(legacyLayerStacksSerializer, migrated) }.getOrDefault(emptyMap())
             }
             .orEmpty()
@@ -89,8 +103,7 @@ class SettingsRepository(context: Context) {
         }
         val active = profileSettings[activeKey] ?: ProfileSettings()
         profileSettings[activeKey] = active.copy(
-            offlineBufferKm = (prefs[KEY_LEGACY_BUFFER_KM] ?: ProfileSettings.DEFAULT_BUFFER_KM)
-                .coerceIn(ProfileSettings.MIN_BUFFER_KM, ProfileSettings.MAX_BUFFER_KM),
+            offlineBufferKm = prefs[KEY_LEGACY_BUFFER_KM],
         )
         return migrateLegacyLayers(
             AppSettings(
@@ -100,30 +113,51 @@ class SettingsRepository(context: Context) {
         ).normalized()
     }
 
-    /** Converts pre-segments saved stacks from the legacy trail-hints arrows layer. */
+    /** One-way migrations for saved layer stacks; runs once per [AppSettings.LAYER_MIGRATION_VERSION]. */
     private fun migrateLegacyLayers(settings: AppSettings): AppSettings {
-        var changed = false
+        if (settings.layerMigrationVersion >= AppSettings.LAYER_MIGRATION_VERSION) return settings
         val migratedProfiles = settings.profileSettings.mapValues { (_, profileSettings) ->
             val stack = profileSettings.layerStack ?: return@mapValues profileSettings
+            val usesLegacyRaster = stack.any { layer ->
+                val config = layer.config as? RasterLayerConfig ?: return@any false
+                layer.id.startsWith("heatmap-") || config.tileUrl.startsWith("demo://")
+            }
+            if (usesLegacyRaster) {
+                return@mapValues profileSettings.copy(layerStack = null)
+            }
             val migrated = stack.map { layer ->
-                val config = layer.config
-                if (config is ArrowsLayerConfig && config.source != ArrowsLayerConfig.SOURCE_OSM_ONEWAY) {
-                    changed = true
-                    layer.copy(
-                        id = if (layer.id == "trail-hints") "segments" else layer.id,
-                        title = if (layer.title == "Trail hints") "Segments" else layer.title,
-                        config = SegmentsLayerConfig(
-                            opacity = config.opacity,
-                            spacingPx = config.spacingPx ?: 65,
-                        ),
-                    )
-                } else {
-                    layer
+                when (val config = layer.config) {
+                    is ArrowsLayerConfig -> if (config.source != ArrowsLayerConfig.SOURCE_OSM_ONEWAY) {
+                        layer.copy(
+                            id = if (layer.id == "trail-hints") "segments" else layer.id,
+                            title = if (layer.title == "Trail hints") "Segments" else layer.title,
+                            config = SegmentsLayerConfig(
+                                opacity = config.opacity,
+                                spacingPx = config.spacingPx ?: 65,
+                            ),
+                        )
+                    } else {
+                        layer
+                    }
+                    is RasterLayerConfig -> if (config.tileUrl.contains("/weeklyheat/") && config.colorPreset != "weekly") {
+                        layer.copy(
+                            config = config.copy(
+                                colorPreset = "weekly",
+                                opacity = if (config.opacity == 0.62) 1.0 else config.opacity,
+                            ),
+                        )
+                    } else {
+                        layer
+                    }
+                    else -> layer
                 }
             }
             if (migrated == stack) profileSettings else profileSettings.copy(layerStack = migrated)
         }
-        return if (changed) settings.copy(profileSettings = migratedProfiles) else settings
+        return settings.copy(
+            profileSettings = migratedProfiles,
+            layerMigrationVersion = AppSettings.LAYER_MIGRATION_VERSION,
+        )
     }
 
     private companion object {

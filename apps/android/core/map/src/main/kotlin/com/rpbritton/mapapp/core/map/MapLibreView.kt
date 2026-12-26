@@ -22,6 +22,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.LatLng
+import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.TrailFeature
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -58,6 +59,9 @@ class MapController {
     private var map: MapLibreMap? = null
     private var style: Style? = null
     private var styleRequest = 0
+    private var hillshadeSettings = HillshadeSettings()
+    var maxTilt: Float = MapCamera.MAX_TILT.toFloat()
+        internal set
 
     var density: Float = 1f
         internal set
@@ -95,6 +99,7 @@ class MapController {
     internal fun bindStyle(request: Int, s: Style, styleJson: String) {
         if (request != styleRequest || map == null) return
         style = s
+        hillshadeSettings = parseHillshadeSettings(styleJson)
         for ((name, bitmap) in MapIcons.forStyle(styleJson)) {
             runCatching { s.addImage(name, bitmap) }
         }
@@ -126,9 +131,24 @@ class MapController {
         runCatching {
             val id = style?.layers?.firstOrNull { it.id.endsWith("-hillshade") }?.id ?: return
             val layer = style?.getLayerAs<HillshadeLayer>(id) ?: return
-            layer.setProperties(PropertyFactory.hillshadeExaggeration(MapCamera.hillshadeExaggeration(currentTilt)))
+            layer.setProperties(
+                PropertyFactory.hillshadeExaggeration(
+                    MapCamera.hillshadeExaggeration(currentTilt, hillshadeSettings),
+                ),
+            )
         }
     }
+
+    private fun parseHillshadeSettings(styleJson: String): HillshadeSettings = runCatching {
+        val meta = Json.parseToJsonElement(styleJson).jsonObject["metadata"]?.jsonObject
+            ?.get("map-app:hillshade")?.jsonObject ?: return HillshadeSettings()
+        HillshadeSettings(
+            flat = meta["flat"]?.jsonPrimitive?.double?.toFloat() ?: MapCamera.HILLSHADE_FLAT,
+            tilted = meta["tilted"]?.jsonPrimitive?.double?.toFloat() ?: MapCamera.HILLSHADE_TILTED,
+            referenceTilt = meta["reference_tilt"]?.jsonPrimitive?.double?.toFloat()
+                ?: MapCamera.REFERENCE_TILT.toFloat(),
+        )
+    }.getOrDefault(HillshadeSettings())
 
     /**
      * Style operations are best-effort: MapLibre throws if a Style object becomes stale while a
@@ -148,7 +168,7 @@ class MapController {
     }
 
     /** Highlights a tapped trail geometry with its difficulty colour (null clears the highlight). */
-    fun setSelectedTrailGeometry(geometryJson: String?, colorHex: String = "#148CF0") {
+    fun setSelectedTrailGeometry(geometryJson: String?, colorHex: String) {
         val data = MapGeoJson.selectedTrail(geometryJson, colorHex)
         runCatching { style?.getSourceAs<GeoJsonSource>("selected-trail")?.setGeoJson(data) }
     }
@@ -196,6 +216,32 @@ class MapController {
         val bottomExtra = (bottomPaddingExtraDp * density).toInt()
         val update = CameraUpdateFactory.newLatLngBounds(latLngBounds, pad, pad, pad, pad + bottomExtra)
         if (animate) m.animateCamera(update, 650) else m.moveCamera(update)
+    }
+
+    /** Current camera target/zoom/bearing/tilt, for persisting the map view. */
+    fun currentCamera(): MapCameraState? {
+        val m = map ?: return null
+        val position = runCatching { m.cameraPosition }.getOrNull() ?: return null
+        val target = position.target ?: return null
+        return MapCameraState(
+            latitude = target.latitude,
+            longitude = target.longitude,
+            zoom = position.zoom,
+            bearing = position.bearing.toFloat(),
+            tilt = position.tilt.toFloat(),
+        )
+    }
+
+    /** Restores a previously persisted camera position without animation. */
+    fun restoreCamera(state: MapCameraState) {
+        val m = map ?: return
+        val position = CameraPosition.Builder()
+            .target(MapLibreLatLng(state.latitude, state.longitude))
+            .zoom(state.zoom)
+            .bearing(state.bearing.toDouble())
+            .tilt(state.tilt.coerceIn(0f, maxTilt.coerceAtLeast(0f)).toDouble())
+            .build()
+        runCatching { m.moveCamera(CameraUpdateFactory.newCameraPosition(position)) }
     }
 
     /** Resets bearing to north-up while keeping target, zoom and tilt intact. */
@@ -336,16 +382,20 @@ fun MapLibreView(
     modifier: Modifier = Modifier,
     controller: MapController = rememberMapController(),
     gesturesEnabled: Boolean = true,
+    maxTilt: Float = MapCamera.MAX_TILT.toFloat(),
     onMapClick: (LatLng) -> Unit = {},
     onCameraIdle: (GeoBounds) -> Unit = {},
+    onCameraState: (MapCameraState) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current.density
     SideEffect { controller.density = density }
+    SideEffect { controller.maxTilt = maxTilt }
 
     val clickState = rememberUpdatedState(onMapClick)
     val cameraState = rememberUpdatedState(onCameraIdle)
+    val cameraPositionState = rememberUpdatedState(onCameraState)
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
 
@@ -394,7 +444,7 @@ fun MapLibreView(
                     applyGestures(map, gesturesEnabled)
                     map.setMinZoomPreference(MIN_ZOOM)
                     map.setMaxZoomPreference(MAX_ZOOM)
-                    map.setMaxPitchPreference(MapCamera.MAX_TILT)
+                    map.setMaxPitchPreference(maxTilt.toDouble())
                     controller.onCameraPosition(map.cameraPosition)
                     map.addOnCameraMoveListener {
                         controller.onCameraPosition(map.cameraPosition)
@@ -406,6 +456,7 @@ fun MapLibreView(
                     map.addOnCameraIdleListener {
                         controller.onCameraPosition(map.cameraPosition)
                         controller.visibleBounds()?.let { cameraState.value(it) }
+                        controller.currentCamera()?.let { cameraPositionState.value(it) }
                     }
                 }
             }

@@ -189,6 +189,8 @@ fun ElevationProfileChart(
     visibleStartM: Double = samples.firstOrNull()?.distanceM ?: 0.0,
     visibleEndM: Double = samples.lastOrNull()?.distanceM ?: 1.0,
     waypointMarkers: List<ElevationMarker> = emptyList(),
+    waypointColor: Color,
+    waypointStrokeColor: Color,
 ) {
     val gridColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
     val scrubLineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
@@ -242,8 +244,8 @@ fun ElevationProfileChart(
             drawCircle(Color.White, radius = 2.6.dp.toPx(), center = Offset(sx, sy))
         }
         // Waypoint pins sit with their tip on the profile line.
-        val pinFill = Color(0xFFD6336C)
-        val pinStroke = Color(0xFFA61E56)
+        val pinFill = waypointColor
+        val pinStroke = waypointStrokeColor
         val pinRadius = 4.0.dp.toPx()
         for (marker in waypointMarkers) {
             if (marker.distanceM !in visibleStartM..visibleEndM) continue
@@ -278,6 +280,8 @@ fun ScrubbableElevationProfile(
     modifier: Modifier = Modifier,
     chartHeight: Dp = 120.dp,
     waypointMarkers: List<ElevationMarker> = emptyList(),
+    waypointColor: Color,
+    waypointStrokeColor: Color,
     onScrub: (ElevationSample?) -> Unit = {},
 ) {
     if (samples.size < 2) return
@@ -386,6 +390,8 @@ fun ScrubbableElevationProfile(
                 visibleStartM = viewStart,
                 visibleEndM = viewEnd,
                 waypointMarkers = waypointMarkers,
+                waypointColor = waypointColor,
+                waypointStrokeColor = waypointStrokeColor,
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -31,7 +31,7 @@ class LayerStyleContext(
 
     var selectedTrailInserted = false
     var routeRendered = false
-    var routeShowArrows = false
+    var routeArrowLayer: JsonElement? = null
 
     fun stringContent(element: JsonElement): String? =
         (element as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -68,6 +68,14 @@ class LayerStyleContext(
         customIcons[name] = "$category:${colorHex.uppercase()}"
         return name
     }
+
+    /** Returns a generated chevron icon name in the requested fill/outline colours. */
+    fun customChevron(both: Boolean, fillHex: String, outlineHex: String): String {
+        val base = if (both) MapIconNames.CHEVRON_BOTH else MapIconNames.CHEVRON
+        val name = MapIconNames.customChevron(base, fillHex, outlineHex)
+        customIcons[name] = "${if (both) "chevron-both" else "chevron"}:${fillHex.uppercase()}:${outlineHex.uppercase()}"
+        return name
+    }
 }
 
 interface MapLayerStyleRenderer {
@@ -80,7 +88,7 @@ object MapLayerStyleRenderers {
         TopoStyleRenderer,
         TrailsStyleRenderer,
         PoiStyleRenderer,
-        HeatmapStyleRenderer,
+        RasterStyleRenderer,
         SegmentsStyleRenderer,
         RouteStyleRenderer,
         ArrowsStyleRenderer,

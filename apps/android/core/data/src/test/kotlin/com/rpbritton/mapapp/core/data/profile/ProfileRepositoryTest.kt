@@ -93,6 +93,38 @@ class ProfileRepositoryTest {
     }
 
     @Test
+    fun `profiles can be created renamed and removed in profiles yaml`() = runTest {
+        val created = repository.createProfile("Weekend loop", "mtb").getOrThrow()
+        assertThat(created.key).isEqualTo("custom-1")
+        assertThat(created.title).isEqualTo("Weekend loop")
+        assertThat(repository.createProfile("  ", "mtb").isFailure).isTrue()
+        assertThat(repository.renameProfile("custom-1", "Sunday rides")).isTrue()
+        assertThat(repository.catalog.value.profile("custom-1").title).isEqualTo("Sunday rides")
+        assertThat(repository.importedKeys.value).containsExactly("custom-1")
+
+        assertThat(repository.deleteProfile("custom-1")).isTrue()
+        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("mtb")
+        assertThat(File(dir, "profiles.yaml").exists()).isFalse()
+    }
+
+    @Test
+    fun `built-in profiles can be renamed and removed while one profile remains`() = runTest {
+        assertThat(repository.deleteProfile("mtb")).isFalse()
+        repository.createProfile("Second profile", "mtb").getOrThrow()
+
+        assertThat(repository.renameProfile("mtb", "Trail bike")).isTrue()
+        assertThat(repository.catalog.value.profile("mtb").title).isEqualTo("Trail bike")
+        assertThat(repository.importedKeys.value).containsExactly("custom-1")
+
+        assertThat(repository.deleteProfile("mtb")).isTrue()
+        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("custom-1")
+        assertThat(repository.catalog.value.defaultKey).isEqualTo("custom-1")
+        assertThat(File(dir, "profiles.yaml").readText()).contains("hidden_profiles")
+        assertThat(repository.renameProfile("mtb", "Nope")).isFalse()
+        assertThat(repository.deleteProfile("custom-1")).isFalse()
+    }
+
+    @Test
     fun `built-in keys are reserved and imported profiles can be deleted`() = runTest {
         val conflict = repository.importProfiles(profileYaml("mtb", "Override"))
         assertThat(conflict.isFailure).isTrue()

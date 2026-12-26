@@ -39,7 +39,7 @@ class CorridorCalculatorTest {
         val plain = CorridorCalculator.keys(CorridorCalculator.spec(route, 3))
         assertThat(plain.any { TileCatalog.isOverlay(it.source) }).isFalse()
 
-        val overlaySource = TileCatalog.overlaySource("provider-1", "weekly", "https://example.com/weekly/{z}/{x}/{y}.png")
+        val overlaySource = TileCatalog.overlaySource("provider-1", "https://example.com/weekly/{z}/{x}/{y}.png")
         val withOverlay = CorridorCalculator.keys(CorridorCalculator.spec(route, 3, listOf(overlaySource)))
         assertThat(withOverlay.any { it.source == overlaySource }).isTrue()
         assertThat(withOverlay.count { it.source == overlaySource })
@@ -79,5 +79,44 @@ class CorridorCalculatorTest {
         val spec = CorridorCalculator.spec(route, bufferKm = -4)
         assertThat(spec.bufferKm).isEqualTo(0.0)
         assertThat(spec.bounds).isEqualTo(route)
+    }
+
+    @Test
+    fun `overlay and core zoom ranges can be overridden per profile and layer`() {
+        val source = TileCatalog.overlaySource(null, "https://example.com/{z}/{x}/{y}.png")
+        val core = mapOf(
+            TileCatalog.SOURCE_BASE to 8..12,
+            TileCatalog.SOURCE_TERRAIN to 7..11,
+            TileCatalog.SOURCE_CONTOURS to 9..12,
+        )
+        val spec = CorridorCalculator.spec(
+            routeBounds = route,
+            bufferKm = 2,
+            extraOverlaySources = listOf(source),
+            overlayZoomRanges = mapOf(source to 9..17),
+            coreZoomRanges = core,
+        )
+        assertThat(spec.ranges.first { it.source == TileCatalog.SOURCE_BASE }.minZoom).isEqualTo(8)
+        assertThat(spec.ranges.first { it.source == TileCatalog.SOURCE_BASE }.maxZoom).isEqualTo(12)
+        assertThat(spec.ranges.first { it.source == source }.minZoom).isEqualTo(9)
+        assertThat(spec.ranges.first { it.source == source }.maxZoom).isEqualTo(17)
+        val overlayTiles = CorridorCalculator.keys(spec).count { it.source == source }
+        val low = CorridorCalculator.estimate(
+            route,
+            bufferKm = 2,
+            extraOverlaySources = listOf(source),
+            overlayZoomRanges = mapOf(source to 9..17),
+            coreZoomRanges = core,
+            overlayBytesPerTile = 25_000,
+        )
+        val high = CorridorCalculator.estimate(
+            route,
+            bufferKm = 2,
+            extraOverlaySources = listOf(source),
+            overlayZoomRanges = mapOf(source to 9..17),
+            coreZoomRanges = core,
+            overlayBytesPerTile = 40_000,
+        )
+        assertThat(high.estimatedBytes - low.estimatedBytes).isEqualTo(overlayTiles * 15_000L)
     }
 }

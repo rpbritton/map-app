@@ -1,8 +1,8 @@
 version: 1
 default: mtb
 
-# Shared colour presets. A profile can override them with its own heatmap_presets list.
-heatmap_presets:
+# Shared colour presets. A profile can override them with its own raster_presets list.
+raster_presets:
   - key: orange
     title: Orange
     colors: ["#FFE08A", "#FF9F1C", "#E63946"]
@@ -39,6 +39,34 @@ heatmap_presets:
     hue_rotate: 200
     saturation: -0.35
     contrast: 0.35
+  - key: weekly
+    title: Weekly rainbow
+    colors: ["#0033A0", "#00EEFF", "#44FF67", "#FFE100", "#FF2700"]
+    hue_rotate: 0
+    saturation: 0
+    contrast: 0
+    gradient:
+      - { offset: 0.0, color: "#FFFFFF", alpha: 0.0 }
+      - { offset: 0.125, color: "#0000AB", alpha: 0.11 }
+      - { offset: 0.251, color: "#0050FF", alpha: 0.32 }
+      - { offset: 0.376, color: "#00EEFF", alpha: 0.60 }
+      - { offset: 0.502, color: "#44FF67", alpha: 0.63 }
+      - { offset: 0.627, color: "#FFE100", alpha: 0.63 }
+      - { offset: 0.753, color: "#FF2700", alpha: 0.63 }
+      - { offset: 0.878, color: "#FF0000", alpha: 0.63 }
+      - { offset: 0.941, color: "#F40000", alpha: 0.63 }
+      - { offset: 1.0, color: "#DF0000", alpha: 0.63 }
+
+poi_categories:
+  - { key: water, title: Water, kinds: [drinking_water, spring, tap, water_point], icon: water, color: "#0F7FA8" }
+  - { key: spring, title: Spring, kinds: [spring], icon: spring, color: "#14A3B8" }
+  - { key: parking, title: Parking, kinds: [parking], icon: parking, color: "#262A2E" }
+  - { key: viewpoint, title: Viewpoint, kinds: [viewpoint], icon: viewpoint, color: "#40566A" }
+  - { key: shelter, title: Shelter, kinds: [shelter], icon: shelter, color: "#6C4D38" }
+  - { key: hut, title: Hut, kinds: [hut], icon: hut, color: "#6C4D38" }
+  - { key: picnic, title: Picnic, kinds: [picnic], icon: picnic, color: "#6C4D38" }
+  - { key: camp, title: Camp, kinds: [camp], icon: camp, color: "#2E6A3C" }
+  - { key: bike_repair, title: Bike repair, kinds: [bike_repair], icon: bike_repair, color: "#2E8B57" }
 
 profiles:
   - key: mtb
@@ -57,37 +85,27 @@ profiles:
           contours: true
           labels: true
 
-      - id: heatmap-yearly
-        kind: heatmap
-        title: Heatmap (yearly)
-        enabled: false
-        settings:
-          tile_url: "demo://heatmap/yearly/{z}/{x}/{y}.png"
-          url_key: yearly
-          color_preset: orange
-          opacity: 0.62
-
-      - id: heatmap-monthly
-        kind: heatmap
-        title: Heatmap (monthly)
-        enabled: false
-        settings:
-          tile_url: "demo://heatmap/monthly/{z}/{x}/{y}.png"
-          url_key: monthly
-          color_preset: blue
-          opacity: 0.62
-
-      - id: heatmap-strava
-        kind: heatmap
-        title: Strava MTB heat
+      - id: strava-yearly
+        kind: raster
+        title: Strava yearly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/identified/globalheat/sport_MountainBikeRide/hot/{z}/{x}/{y}.png?v=19"
-          url_key: strava-mtb
           login_url: "https://www.strava.com/maps/global-heatmap"
           cookie_domain: strava.com
           color_preset: orange
           opacity: 0.62
+
+      - id: strava-weekly
+        kind: raster
+        title: Strava weekly
+        enabled: false
+        settings:
+          tile_url: "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_MountainBikeRide&format=png&colormap=grayscale&missing=empty"
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: weekly
+          opacity: 1.0
 
       - id: route
         kind: route
@@ -113,6 +131,7 @@ profiles:
           source: demo
           opacity: 0.62
           spacing_px: 65
+          default_bounds: [-70.38, 43.70, -70.24, 43.81]
           cleanup: true
           dedupe: true
 
@@ -130,6 +149,8 @@ profiles:
         enabled: true
         settings:
           categories: [water]
+          icon: water
+          color: "#0F7FA8"
           show_labels: true
 
     legends:
@@ -179,37 +200,27 @@ profiles:
           contours: true
           labels: true
 
-      - id: heatmap-yearly
-        kind: heatmap
-        title: Heatmap (yearly)
+      - id: strava-yearly
+        kind: raster
+        title: Strava yearly
         enabled: false
         settings:
-          tile_url: "demo://heatmap/yearly/{z}/{x}/{y}.png"
-          url_key: yearly
-          color_preset: orange
-          opacity: 0.62
-
-      - id: heatmap-monthly
-        kind: heatmap
-        title: Heatmap (monthly)
-        enabled: false
-        settings:
-          tile_url: "demo://heatmap/monthly/{z}/{x}/{y}.png"
-          url_key: monthly
-          color_preset: blue
-          opacity: 0.62
-
-      - id: heatmap-strava
-        kind: heatmap
-        title: Strava foot heat
-        enabled: false
-        settings:
-          tile_url: "https://content-a.strava.com/identified/globalheat/run/hot/{z}/{x}/{y}.png?v=19"
-          url_key: strava-foot
+          tile_url: "https://content-a.strava.com/identified/globalheat/sport_Hike/hot/{z}/{x}/{y}.png?v=19"
           login_url: "https://www.strava.com/maps/global-heatmap"
           cookie_domain: strava.com
           color_preset: orange
           opacity: 0.62
+
+      - id: strava-weekly
+        kind: raster
+        title: Strava weekly
+        enabled: false
+        settings:
+          tile_url: "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_Hike&format=png&colormap=grayscale&missing=empty"
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: weekly
+          opacity: 1.0
 
       - id: route
         kind: route
@@ -235,6 +246,7 @@ profiles:
           source: demo
           opacity: 0.62
           spacing_px: 65
+          default_bounds: [-70.38, 43.70, -70.24, 43.81]
           cleanup: true
           dedupe: true
 
@@ -252,6 +264,8 @@ profiles:
         enabled: true
         settings:
           categories: [water]
+          icon: water
+          color: "#0F7FA8"
           show_labels: true
 
     legends:
@@ -270,6 +284,9 @@ profiles:
     tagline: Tracks, cycleways & surfaces
     icon: gravel
     map_hint: "Tracks and cycleways are highlighted for gravel riding; MTB and SAC difficulty colours return when you switch profiles."
+    map:
+      trail_neutral_color: "#A9A296"
+      trail_neutral_label_color: "#5F5A52"
 
     layers:
       - id: topo
@@ -281,37 +298,27 @@ profiles:
           contours: true
           labels: true
 
-      - id: heatmap-yearly
-        kind: heatmap
-        title: Heatmap (yearly)
-        enabled: false
-        settings:
-          tile_url: "demo://heatmap/yearly/{z}/{x}/{y}.png"
-          url_key: yearly
-          color_preset: orange
-          opacity: 0.62
-
-      - id: heatmap-monthly
-        kind: heatmap
-        title: Heatmap (monthly)
-        enabled: false
-        settings:
-          tile_url: "demo://heatmap/monthly/{z}/{x}/{y}.png"
-          url_key: monthly
-          color_preset: blue
-          opacity: 0.62
-
-      - id: heatmap-strava
-        kind: heatmap
-        title: Strava gravel heat
+      - id: strava-yearly
+        kind: raster
+        title: Strava yearly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/identified/globalheat/sport_GravelRide/hot/{z}/{x}/{y}.png?v=19"
-          url_key: strava-gravel
           login_url: "https://www.strava.com/maps/global-heatmap"
           cookie_domain: strava.com
           color_preset: orange
           opacity: 0.62
+
+      - id: strava-weekly
+        kind: raster
+        title: Strava weekly
+        enabled: false
+        settings:
+          tile_url: "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_GravelRide&format=png&colormap=grayscale&missing=empty"
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: weekly
+          opacity: 1.0
 
       - id: route
         kind: route
@@ -337,6 +344,7 @@ profiles:
           source: demo
           opacity: 0.62
           spacing_px: 65
+          default_bounds: [-70.38, 43.70, -70.24, 43.81]
           cleanup: true
           dedupe: true
 
@@ -354,13 +362,15 @@ profiles:
         enabled: true
         settings:
           categories: [water]
+          icon: water
+          color: "#0F7FA8"
           show_labels: true
 
     legends:
       - title: Trail types
         attribute: class
         grades:
-          - { level: 0, label: Track, color_hex: "#1E88D4", description: "Unpaved or agricultural track; the bread and butter of gravel." }
-          - { level: 1, label: Cycleway, color_hex: "#4FAF38", description: "Dedicated cycle path." }
-          - { level: 2, label: Path, color_hex: "#7A3E8F", description: "Narrower path; check access and surface." }
-          - { level: 3, label: Footway, color_hex: "#A5AEB5", description: "Pedestrian path; often not rideable." }
+          - { level: 0, label: Track, value: track, color_hex: "#1E88D4", label_color_hex: "#1B6FBA", description: "Unpaved or agricultural track; the bread and butter of gravel." }
+          - { level: 1, label: Cycleway, value: cycleway, color_hex: "#4FAF38", label_color_hex: "#3F8F35", description: "Dedicated cycle path." }
+          - { level: 2, label: Path, value: path, color_hex: "#7A3E8F", label_color_hex: "#6A367F", description: "Narrower path; check access and surface." }
+          - { level: 3, label: Footway, value: footway, color_hex: "#A5AEB5", label_color_hex: "#6F6A60", description: "Pedestrian path; often not rideable." }

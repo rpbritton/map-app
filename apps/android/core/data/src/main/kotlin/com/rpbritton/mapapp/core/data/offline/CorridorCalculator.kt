@@ -19,21 +19,25 @@ object CorridorCalculator {
         routeBounds.expandByKm(bufferKm.toDouble())
 
     /**
-     * Builds the offline spec. [extraOverlaySources] are cache keys of enabled heatmap layer
-     * sources (`overlay:<id>:<period>`), deduplicated by the caller.
+     * Builds the offline spec. [extraOverlaySources] are cache keys of enabled raster layer
+     * sources; [overlayZoomRanges] overrides their default zoom range (from layer settings).
+     * [coreZoomRanges] comes from profile offline settings and defaults to the built-in fallback.
      */
     fun spec(
         routeBounds: GeoBounds,
         bufferKm: Int,
         extraOverlaySources: List<String> = emptyList(),
+        overlayZoomRanges: Map<String, IntRange> = emptyMap(),
+        coreZoomRanges: Map<String, IntRange> = TileCatalog.offlineZoomRanges,
     ): OfflineSpec {
         val effectiveBufferKm = bufferKm.coerceAtLeast(0)
         val bounds = corridorBounds(routeBounds, effectiveBufferKm)
         val ranges = TileCatalog.coreSources.mapNotNull { source ->
-            TileCatalog.offlineZoomRanges[source]?.let { OfflineSourceRange(source, it.first, it.last) }
+            coreZoomRanges[source]?.let { OfflineSourceRange(source, it.first, it.last) }
         }.toMutableList()
         for (overlay in extraOverlaySources.distinct()) {
-            ranges += OfflineSourceRange(overlay, OVERLAY_MIN_ZOOM, OVERLAY_MAX_ZOOM)
+            val zoom = overlayZoomRanges[overlay] ?: (OVERLAY_MIN_ZOOM..OVERLAY_MAX_ZOOM)
+            ranges += OfflineSourceRange(overlay, zoom.first, zoom.last)
         }
         return OfflineSpec(bounds = bounds, bufferKm = effectiveBufferKm.toDouble(), ranges = ranges)
     }
@@ -43,14 +47,18 @@ object CorridorCalculator {
         routeBounds: GeoBounds,
         bufferKm: Int,
         extraOverlaySources: List<String> = emptyList(),
+        overlayZoomRanges: Map<String, IntRange> = emptyMap(),
+        coreZoomRanges: Map<String, IntRange> = TileCatalog.offlineZoomRanges,
+        estimatedBytesPerTile: Map<String, Int> = TileCatalog.estimatedTileBytes,
+        overlayBytesPerTile: Int = OVERLAY_BYTES_PER_TILE,
     ): OfflineEstimate {
-        val spec = spec(routeBounds, bufferKm, extraOverlaySources)
+        val spec = spec(routeBounds, bufferKm, extraOverlaySources, overlayZoomRanges, coreZoomRanges)
         var count = 0
         var bytes = 0L
         for (range in spec.ranges) {
             val perTile = when {
-                TileCatalog.isOverlay(range.source) -> OVERLAY_BYTES_PER_TILE
-                else -> TileCatalog.estimatedTileBytes[range.source] ?: TileCatalog.DEFAULT_ESTIMATE_BYTES_PER_TILE
+                TileCatalog.isOverlay(range.source) -> overlayBytesPerTile
+                else -> estimatedBytesPerTile[range.source] ?: TileCatalog.DEFAULT_ESTIMATE_BYTES_PER_TILE
             }
             for (z in range.minZoom..range.maxZoom) {
                 val n = SlippyTiles.tileCount(spec.bounds, z)

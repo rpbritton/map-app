@@ -39,7 +39,16 @@ import com.rpbritton.mapapp.core.model.GpxWaypoint
 import com.rpbritton.mapapp.core.model.WaypointIcons
 
 /** Material icon matching the gpx.studio waypoint symbol shown on the map pin. */
-internal fun waypointIcon(waypoint: GpxWaypoint): ImageVector = when (WaypointIcons.keyFor(waypoint)) {
+internal fun waypointIcon(
+    waypoint: GpxWaypoint,
+    overrides: Map<String, String> = emptyMap(),
+): ImageVector {
+    val key = WaypointIcons.keyFor(waypoint)
+    val override = key?.let { overrides[it] } ?: overrides["*"]
+    return iconByName(override ?: key)
+}
+
+private fun iconByName(name: String?): ImageVector = when (name) {
     "alert" -> Icons.Rounded.Warning
     "anchor" -> Icons.Rounded.Anchor
     "bank" -> Icons.Rounded.AccountBalance

@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,10 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.rpbritton.mapapp.core.designsystem.components.SettingSwitchRow
 import com.rpbritton.mapapp.core.designsystem.components.toColorOrNull
@@ -46,102 +41,91 @@ object PoiLayerEditor : LayerEditor {
     @Composable
     override fun Content(scope: LayerEditorScope) {
         val config = scope.config as PoiLayerConfig
+        var showColorPicker by remember { mutableStateOf(false) }
+
         SettingSwitchRow(
             icon = Icons.Rounded.Place,
             title = "POI labels",
             checked = config.showLabels,
             onCheckedChange = { scope.onConfig(config.copy(showLabels = it)) },
         )
-        Text("CATEGORIES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        SectionLabel("CATEGORIES")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (category in PoiLayerConfig.ALL_CATEGORIES) {
-                val selected = category in config.categories
+            for (category in scope.profile.poiCategories) {
+                val selected = category.key in config.categories
                 FilterChip(
                     selected = selected,
                     onClick = {
-                        val next = if (selected) config.categories - category else config.categories + category
+                        val next = if (selected) config.categories - category.key else config.categories + category.key
                         if (next.isNotEmpty()) {
-                            scope.onConfig(
-                                config.copy(
-                                    categories = next,
-                                    colors = if (selected) config.colors - category else config.colors,
-                                ),
-                            )
+                            val icon = config.icon.takeIf { it != PoiLayerConfig.ICON_POI }
+                                ?: PoiLayerConfig.defaultIconFor(next)
+                            val color = if (next.size == 1) {
+                                scope.profile.poiCategories.firstOrNull { it.key == next.single() }?.color ?: config.color
+                            } else {
+                                config.color
+                            }
+                            scope.onConfig(config.copy(categories = next, icon = icon, color = color))
                         }
                     },
-                    label = { Text(category.replace('_', ' ')) },
+                    label = { Text(category.title) },
                 )
             }
         }
-        if (config.categories.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            Text("COLORS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            for (category in config.categories) {
-                val defaultHex = PoiLayerConfig.DEFAULT_COLORS[category] ?: "#40566A"
-                val customHex = config.colors[category]
-                PoiColorRow(
-                    category = category,
-                    defaultHex = defaultHex,
-                    customHex = customHex,
-                    onColor = { hex ->
-                        val colors = if (hex == null) config.colors - category else config.colors + (category to hex)
-                        scope.onConfig(config.copy(colors = colors))
-                    },
+
+        SectionLabel("ICON")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (key in PoiLayerConfig.ICON_KEYS) {
+                FilterChip(
+                    selected = config.icon == key,
+                    onClick = { scope.onConfig(config.copy(icon = key)) },
+                    label = { Text(PoiLayerConfig.ICON_TITLES[key] ?: key.replace('_', ' ')) },
                 )
             }
+        }
+
+        SectionLabel("COLOR")
+        Surface(
+            onClick = { showColorPicker = true },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(config.color.toColorOrNull() ?: Color.Gray, CircleShape),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    config.color.uppercase(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("Edit", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+
+        if (showColorPicker) {
+            ColorPickerDialog(
+                initialHex = config.color,
+                onDismiss = { showColorPicker = false },
+                onConfirm = { hex ->
+                    scope.onConfig(config.copy(color = hex))
+                    showColorPicker = false
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun PoiColorRow(
-    category: String,
-    defaultHex: String,
-    customHex: String?,
-    onColor: (String?) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    var value by remember(customHex) { mutableStateOf(customHex.orEmpty()) }
-    val valid: (String) -> Boolean = { it.isBlank() || PoiLayerConfig.COLOR_PATTERN.matches(it.trim()) }
-    fun commit() {
-        val trimmed = value.trim()
-        if (valid(trimmed)) onColor(trimmed.ifEmpty { null })
-        focusManager.clearFocus()
-    }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .background((customHex ?: defaultHex).toColorOrNull() ?: Color.Gray, CircleShape),
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            category.replace('_', ' '),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        OutlinedTextField(
-            value = value,
-            onValueChange = { value = it },
-            label = { Text("Hex") },
-            placeholder = { Text(defaultHex) },
-            isError = !valid(value),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { commit() }),
-            modifier = Modifier
-                .width(132.dp)
-                .onFocusChanged { state ->
-                    if (!state.isFocused && valid(value)) {
-                        val trimmed = value.trim()
-                        if (trimmed.ifEmpty { null } != customHex) onColor(trimmed.ifEmpty { null })
-                    }
-                },
-        )
-    }
+private fun SectionLabel(text: String) {
+    Spacer(Modifier.height(8.dp))
+    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

@@ -37,9 +37,10 @@ object TrailColorTokens {
             .map { it.attribute }
             .filter { it != "class" && !mapping.grades[it].isNullOrEmpty() }
 
-        // Purple is Access Road/Trail; unrated paths stay neutral gray.
-        val accessColor = if (labels) "#6B3D6D" else "#854E85"
-        val neutral = if (labels) "#6F7480" else "#9AA3AA"
+        // Purple is Access Road/Trail; unrated paths stay neutral gray (profile map colours).
+        val accessColor = if (labels) profile.mapTheme.trailAccessLabelColor else profile.mapTheme.trailAccessColor
+        val neutral = if (labels) profile.mapTheme.trailNeutralLabelColor else profile.mapTheme.trailNeutralColor
+        val classLegend = profile.legends.firstOrNull { it.attribute == "class" }
 
         fun classFallback(): JsonElement = buildJsonArray {
             add(JsonPrimitive("match"))
@@ -71,6 +72,18 @@ object TrailColorTokens {
                 add(buildJsonArray { add(JsonPrimitive("has")); add(JsonPrimitive(attribute)) })
                 add(match)
                 add(next)
+            }
+        }
+        if (classLegend != null) {
+            return buildJsonArray {
+                add(JsonPrimitive("match"))
+                add(buildJsonArray { add(JsonPrimitive("get")); add(JsonPrimitive("class")) })
+                for (grade in classLegend.grades) {
+                    val value = grade.value ?: grade.label.lowercase().replace(' ', '_')
+                    add(JsonPrimitive(value))
+                    add(JsonPrimitive(if (labels) grade.labelColorHex ?: grade.colorHex else grade.colorHex))
+                }
+                add(JsonPrimitive(neutral))
             }
         }
         return buildJsonArray {

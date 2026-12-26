@@ -2,15 +2,17 @@ package com.rpbritton.mapapp.feature.map.layers
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.rpbritton.mapapp.core.model.HeatmapPreset
 import com.rpbritton.mapapp.core.model.OverlayAuthState
+import com.rpbritton.mapapp.core.model.RasterColorPreset
+import com.rpbritton.mapapp.core.model.SportProfile
 import com.rpbritton.mapapp.core.model.layer.MapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.feature.map.ProviderLoginTarget
 
 data class LayerEditorScope(
     val config: MapLayerConfig,
-    val presets: List<HeatmapPreset>,
+    val profile: SportProfile,
+    val presets: List<RasterColorPreset>,
     val authStates: Map<String, OverlayAuthState>,
     val sharedCounts: Map<String, Int>,
     val onConfig: (MapLayerConfig) -> Unit,
@@ -29,7 +31,7 @@ object LayerEditors {
         TopoLayerEditor,
         TrailsLayerEditor,
         PoiLayerEditor,
-        HeatmapLayerEditor,
+        RasterLayerEditor,
         SegmentsLayerEditor,
         RouteLayerEditor,
         ArrowsLayerEditor,

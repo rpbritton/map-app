@@ -5,14 +5,16 @@ import android.webkit.WebSettings
 import com.rpbritton.mapapp.core.data.tiles.OverlayTileSource
 import com.rpbritton.mapapp.core.data.tiles.OverlayTileSourceProvider
 import com.rpbritton.mapapp.core.model.GeoBounds
-import com.rpbritton.mapapp.core.model.HeatmapTileSourceSpec
 import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.OverlayProviderConfig
+import com.rpbritton.mapapp.core.model.RasterColorStop
+import com.rpbritton.mapapp.core.model.RasterTileSourceSpec
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileFormat
 import com.rpbritton.mapapp.core.model.TrailSegment
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
+import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -24,13 +26,12 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 /**
- * Owns internal overlay auth configs, inline heatmap tile sources keyed by provider + url_key +
- * URL hash, and cached trail segments.
+ * Owns internal overlay auth configs, inline raster tile sources keyed by provider + URL hash,
+ * and cached trail segments.
  *
  * Auth configs are derived from inline layer login/cookie settings: layers that normalize to the
- * same cookie domain share one login/WebView session. Every layer still carries its own inline
- * `tile_url` and `url_key`, so arbitrary named sources (weekly, monthly, commute, ...) need no
- * provider URL catalog.
+ * same cookie domain share one login/WebView session. Cache identity is derived from each
+ * layer's `tile_url`, so arbitrary tile sources need no provider catalog or URL key.
  */
 class OverlayRepository(
     context: Context,
@@ -40,11 +41,13 @@ class OverlayRepository(
 ) {
     private val appContext = context.applicationContext
     private val defaultDemo = DemoOverlayProvider(appContext)
+    private val demoProviders = HashMap<String, DemoOverlayProvider>()
     private val browserUserAgent: String? by lazy {
         runCatching { WebSettings.getDefaultUserAgent(appContext) }.getOrNull()
     }
 
     @Volatile private var sources: Map<String, OverlayTileSource> = emptyMap()
+    @Volatile private var gradients: Map<String, List<RasterColorStop>> = emptyMap()
 
     private val _configs = MutableStateFlow<Map<String, OverlayProviderConfig>>(emptyMap())
     val configs: StateFlow<Map<String, OverlayProviderConfig>> = _configs.asStateFlow()
@@ -56,7 +59,7 @@ class OverlayRepository(
     @Synchronized
     fun updateOverlay(
         newConfigs: List<OverlayProviderConfig>,
-        heatmaps: List<HeatmapTileSourceSpec>,
+        heatmaps: List<RasterTileSourceSpec>,
     ) {
         val uniqueConfigs = LinkedHashMap<String, OverlayProviderConfig>()
         for (config in newConfigs) uniqueConfigs[config.id] = config
@@ -69,6 +72,7 @@ class OverlayRepository(
         }
 
         val nextSources = LinkedHashMap<String, OverlayTileSource>()
+        val nextGradients = LinkedHashMap<String, List<RasterColorStop>>()
         for (spec in heatmaps) {
             val tileUrl = spec.tileUrl.trim()
             if (tileUrl.isEmpty()) continue
@@ -81,12 +85,21 @@ class OverlayRepository(
                 val authConfig = config ?: OverlayProviderConfig(
                     id = providerId ?: TileCatalog.DIRECT_PROVIDER,
                     name = "Direct URL",
+                    minRequestIntervalMs = spec.minRequestIntervalMs,
+                    requestHeaders = spec.requestHeaders,
                 )
-                GenericOverlayProvider(authConfig, cookies, http, browserUserAgent)
+                GenericOverlayProvider(
+                    config = authConfig,
+                    cookies = cookies,
+                    http = http,
+                    userAgent = browserUserAgent,
+                    minRequestIntervalMs = maxOf(authConfig.minRequestIntervalMs, spec.minRequestIntervalMs),
+                )
             }
             val format = if (isDemo) TileFormat.PNG else spec.tileFormat
-            val sourceKey = TileCatalog.overlaySource(providerId, spec.urlKey, tileUrl)
+            val sourceKey = TileCatalog.overlaySource(providerId, tileUrl)
             val authProviderId = config?.id
+            if (spec.gradient.isNotEmpty()) nextGradients[sourceKey] = spec.gradient
             nextSources[sourceKey] = ProviderBackedOverlayTileSource(
                 sourceKey = sourceKey,
                 provider = provider,
@@ -97,6 +110,7 @@ class OverlayRepository(
         }
 
         sources = nextSources
+        gradients = nextGradients
         _configs.value = uniqueConfigs
         _authStates.value = nextAuth
     }
@@ -137,10 +151,13 @@ class OverlayRepository(
     }
 
     /** Resolves a tile-server overlay request to the registered cache key, or null if unknown. */
-    fun overlaySourceKey(providerId: String, urlKey: String, urlHash: String): String? {
-        val key = TileCatalog.overlaySourceKey(providerId, urlKey, urlHash)
+    fun overlaySourceKey(providerId: String, urlHash: String): String? {
+        val key = TileCatalog.overlaySourceKey(providerId, urlHash)
         return key.takeIf { it in sources }
     }
+
+    /** Optional grayscale-to-color ramp registered for a raster tile source. */
+    fun overlayGradient(source: String): List<RasterColorStop>? = gradients[source]
 
     val tileSources: OverlayTileSourceProvider = OverlayTileSourceProvider { source -> sources[source] }
 
@@ -154,10 +171,13 @@ class OverlayRepository(
         segmentsUrl: String? = null,
         loginUrl: String? = null,
         cookieDomain: String? = null,
+        demoAsset: String = SegmentsLayerConfig.DEFAULT_DEMO_ASSET,
+        requestIntervalMs: Long = 80L,
+        requestHeaders: Map<String, String> = emptyMap(),
     ): List<TrailSegment> {
         val url = segmentsUrl?.trim()?.takeIf { it.isNotEmpty() }
         val provider = if (url == null) {
-            defaultDemo
+            demoProvider(demoAsset)
         } else {
             val providerId = heatmapAuthProviderId(loginUrl, cookieDomain)
             val domain = normalizedCookieDomain(loginUrl, cookieDomain)
@@ -167,8 +187,19 @@ class OverlayRepository(
                 loginUrl = loginUrl,
                 segmentsUrl = url,
                 cookieDomain = domain,
+                minRequestIntervalMs = requestIntervalMs,
+                requestHeaders = requestHeaders,
             )
-            GenericOverlayProvider(authConfig.copy(segmentsUrl = url), cookies, http, browserUserAgent)
+            GenericOverlayProvider(
+                config = authConfig.copy(
+                    segmentsUrl = url,
+                    requestHeaders = authConfig.requestHeaders + requestHeaders,
+                ),
+                cookies = cookies,
+                http = http,
+                userAgent = browserUserAgent,
+                minRequestIntervalMs = maxOf(authConfig.minRequestIntervalMs, requestIntervalMs),
+            )
         }
         return try {
             provider.fetchSegments(bounds)
@@ -181,6 +212,16 @@ class OverlayRepository(
             throw e
         } catch (e: Throwable) {
             emptyList()
+        }
+    }
+
+    private fun demoProvider(asset: String): DemoOverlayProvider {
+        val normalized = asset.trim().ifEmpty { SegmentsLayerConfig.DEFAULT_DEMO_ASSET }
+        if (normalized == SegmentsLayerConfig.DEFAULT_DEMO_ASSET) return defaultDemo
+        return synchronized(demoProviders) {
+            demoProviders.getOrPut(normalized) {
+                DemoOverlayProvider(appContext, segmentsAsset = normalized)
+            }
         }
     }
 

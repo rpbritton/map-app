@@ -51,25 +51,24 @@ import androidx.compose.ui.unit.dp
 import com.rpbritton.mapapp.core.designsystem.components.PillSegmentedRow
 import com.rpbritton.mapapp.core.designsystem.components.StatusChip
 import com.rpbritton.mapapp.core.designsystem.components.toColorOrNull
-import com.rpbritton.mapapp.core.model.HeatmapPreset
 import com.rpbritton.mapapp.core.model.OverlayAuthState
+import com.rpbritton.mapapp.core.model.RasterColorPreset
 import com.rpbritton.mapapp.core.model.TileFormat
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
 import com.rpbritton.mapapp.core.model.isValidTileUrlTemplate
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
-import com.rpbritton.mapapp.core.model.layer.HeatmapLayerType
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import com.rpbritton.mapapp.feature.map.ProviderLoginTarget
 
-object HeatmapLayerEditor : LayerEditor {
-    override val kind = MapLayerKind.HEATMAP
+object RasterLayerEditor : LayerEditor {
+    override val kind = MapLayerKind.RASTER
     override val icon = Icons.Rounded.Layers
 
     @Composable
     override fun Content(scope: LayerEditorScope) {
-        val config = scope.config as HeatmapLayerConfig
-        val onConfig: (HeatmapLayerConfig) -> Unit = { scope.onConfig(it) }
+        val config = scope.config as RasterLayerConfig
+        val onConfig: (RasterLayerConfig) -> Unit = { scope.onConfig(it) }
         val providerId = heatmapAuthProviderId(config.loginUrl, config.cookieDomain)
         val domain = normalizedCookieDomain(config.loginUrl, config.cookieDomain)
         if (providerId != null && domain != null) {
@@ -97,7 +96,7 @@ object HeatmapLayerEditor : LayerEditor {
         val selectedPreset = config.colorPreset ?: scope.presets.firstOrNull()?.key
         Text("COLOR", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(6.dp))
-        HeatmapPresetSwatches(
+        RasterPresetSwatches(
             presets = scope.presets,
             selectedKey = selectedPreset,
             onSelect = { key -> onConfig(config.copy(colorPreset = key)) },
@@ -109,7 +108,6 @@ object HeatmapLayerEditor : LayerEditor {
         )
         Spacer(Modifier.height(8.dp))
         TileTemplateField(config = config, onConfig = onConfig)
-        UrlKeyField(config = config, onConfig = onConfig)
         LoginUrlField(
             loginUrl = config.loginUrl,
             onChange = { onConfig(config.copy(loginUrl = it)) },
@@ -128,13 +126,59 @@ object HeatmapLayerEditor : LayerEditor {
             },
             modifier = Modifier.fillMaxWidth(),
         )
+        Text("TILE ZOOM RANGE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NumberPairRow(
+            leftLabel = "Min zoom",
+            left = config.minZoom.toDouble(),
+            rightLabel = "Max zoom",
+            right = config.maxZoom.toDouble(),
+            onLeft = { min ->
+                val next = min.toInt().coerceIn(0, config.maxZoom.coerceIn(0, 22))
+                onConfig(config.copy(minZoom = next))
+            },
+            onRight = { max ->
+                val next = max.toInt().coerceIn(config.minZoom.coerceIn(0, 22), 22)
+                onConfig(config.copy(maxZoom = next))
+            },
+        )
+        Text("TILE SIZE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        PillSegmentedRow(
+            options = listOf("256 px", "512 px"),
+            selectedIndex = if (config.tileSize == 512) 1 else 0,
+            onSelected = { index ->
+                onConfig(config.copy(tileSize = if (index == 1) 512 else 256))
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text("OFFLINE ZOOM RANGE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        NumberPairRow(
+            leftLabel = "Min zoom",
+            left = config.offlineMinZoom.toDouble(),
+            rightLabel = "Max zoom",
+            right = config.offlineMaxZoom.toDouble(),
+            onLeft = { min ->
+                val next = min.toInt().coerceIn(0, config.offlineMaxZoom.coerceIn(0, 22))
+                onConfig(config.copy(offlineMinZoom = next))
+            },
+            onRight = { max ->
+                val next = max.toInt().coerceIn(config.offlineMinZoom.coerceIn(0, 22), 22)
+                onConfig(config.copy(offlineMaxZoom = next))
+            },
+        )
+        NumberSettingField(
+            label = "Request interval (ms)",
+            value = config.requestIntervalMs.toDouble(),
+            integer = true,
+            onChange = { onConfig(config.copy(requestIntervalMs = it.toLong().coerceAtLeast(0L))) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeatmapPresetSwatches(
-    presets: List<HeatmapPreset>,
+private fun RasterPresetSwatches(
+    presets: List<RasterColorPreset>,
     selectedKey: String?,
     onSelect: (String) -> Unit,
 ) {
@@ -184,8 +228,8 @@ private fun HeatmapPresetSwatches(
 
 @Composable
 private fun TileTemplateField(
-    config: HeatmapLayerConfig,
-    onConfig: (HeatmapLayerConfig) -> Unit,
+    config: RasterLayerConfig,
+    onConfig: (RasterLayerConfig) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
     var value by remember(config.tileUrl) { mutableStateOf(config.tileUrl) }
@@ -200,7 +244,7 @@ private fun TileTemplateField(
         label = { Text("Tile URL") },
         placeholder = { Text("https://example.com/weekly/{z}/{x}/{y}.png") },
         isError = value.isNotBlank() && !isValidTileUrlTemplate(value.trim()),
-        supportingText = { Text("Template with {z}, {x}, {y}; http(s):// or demo://") },
+        supportingText = { Text("XYZ template with {z}, {x} and {y}") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { commit() }),
@@ -217,37 +261,4 @@ private fun TileTemplateField(
     )
 }
 
-@Composable
-private fun UrlKeyField(
-    config: HeatmapLayerConfig,
-    onConfig: (HeatmapLayerConfig) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    var value by remember(config.urlKey) { mutableStateOf(config.urlKey) }
-    fun valid(text: String): Boolean = HeatmapLayerType.URL_KEY_PATTERN.matches(text.trim())
-    fun commit() {
-        val trimmed = value.trim()
-        if (trimmed != config.urlKey && valid(trimmed)) onConfig(config.copy(urlKey = trimmed))
-        focusManager.clearFocus()
-    }
-    OutlinedTextField(
-        value = value,
-        onValueChange = { value = it },
-        label = { Text("URL key") },
-        isError = !valid(value),
-        supportingText = { Text("Source label / cache name; keep different URLs on distinct keys") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { commit() }),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp)
-            .onFocusChanged { state ->
-                if (!state.isFocused) {
-                    val trimmed = value.trim()
-                    if (trimmed != config.urlKey && valid(trimmed)) onConfig(config.copy(urlKey = trimmed))
-                }
-            },
-    )
-}
 

@@ -1,5 +1,9 @@
 package com.rpbritton.mapapp.core.model
 
+import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
+
 /**
  * Internal shared overlay auth/hints config. Profiles do not declare providers: heatmap layers
  * carry their own auth fields in YAML and the app derives these ids by deduplicating equal
@@ -14,14 +18,21 @@ data class OverlayProviderConfig(
     val segmentsUrl: String? = null,
     /** Cookie domain used when exporting cookies from the WebView; derived when null. */
     val cookieDomain: String? = null,
+    /** Minimum delay between outbound requests in this shared auth session. */
+    val minRequestIntervalMs: Long = 80L,
+    /** Additional/override request headers for this shared session. */
+    val requestHeaders: Map<String, String> = emptyMap(),
 )
 
-/** A concrete inline heatmap tile source registered with [TileCatalog]. */
-data class HeatmapTileSourceSpec(
+/** A concrete inline raster tile source registered with [TileCatalog]. */
+data class RasterTileSourceSpec(
     val providerId: String?,
-    val urlKey: String,
     val tileUrl: String,
     val tileFormat: TileFormat = TileFormat.PNG,
+    val minRequestIntervalMs: Long = 80L,
+    val requestHeaders: Map<String, String> = emptyMap(),
+    /** Optional intensity-to-color ramp for grayscale PNG tiles. */
+    val gradient: List<RasterColorStop> = emptyList(),
 )
 
 /** True when [url] is an absolute HTTP(S) endpoint. */
@@ -100,3 +111,16 @@ enum class OverlayAuthState {
     READY,
     NEEDS_RECONNECT,
 }
+
+/** Shared auth id for a layer that uses cookie login (raster or segments); null for public layers. */
+fun MapLayerInstance.authProviderId(): String? = when (val config = config) {
+    is RasterLayerConfig -> heatmapAuthProviderId(config.loginUrl, config.cookieDomain)
+    is SegmentsLayerConfig -> heatmapAuthProviderId(config.loginUrl, config.cookieDomain)
+    else -> null
+}
+
+/** True only when an *enabled* layer in this stack uses an auth session that needs reconnecting. */
+fun List<MapLayerInstance>.hasEnabledExpiredAuth(authStates: Map<String, OverlayAuthState>): Boolean =
+    any { layer ->
+        layer.enabled && layer.authProviderId()?.let { authStates[it] } == OverlayAuthState.NEEDS_RECONNECT
+    }

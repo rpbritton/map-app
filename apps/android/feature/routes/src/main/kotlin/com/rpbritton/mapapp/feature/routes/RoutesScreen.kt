@@ -66,6 +66,7 @@ import com.rpbritton.mapapp.core.model.GpxTrack
 import com.rpbritton.mapapp.core.model.Route
 import com.rpbritton.mapapp.core.model.RouteFormat
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
+import com.rpbritton.mapapp.core.model.layer.activeRouteConfig
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -303,6 +304,7 @@ private fun RouteCard(
             mapping = mapping,
         )
     }
+    val routeConfig = remember(layers) { layers.activeRouteConfig() }
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -315,6 +317,8 @@ private fun RouteCard(
                 route = route,
                 track = track,
                 styleJson = routePreviewStyle,
+                theme = profile.mapTheme,
+                routeConfig = routeConfig,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(154.dp),
