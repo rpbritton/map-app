@@ -108,7 +108,7 @@ class OfflineCachePlannerTest {
         val catalog = SportProfileCatalog.parseYaml(yaml)
         val settings = AppSettings()
         assertThat(OfflineCachePlanner.bufferKm(settings, catalog)).isEqualTo(4)
-        assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_BASE]).isEqualTo(8..14)
+        assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_BASEMAP]).isEqualTo(8..14)
         assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_TERRAIN]).isEqualTo(7..12)
         assertThat(OfflineCachePlanner.estimatedOverlayBytes(catalog)).isEqualTo(33_000)
         val ref = OfflineCachePlanner.overlaySources(settings, catalog).single()

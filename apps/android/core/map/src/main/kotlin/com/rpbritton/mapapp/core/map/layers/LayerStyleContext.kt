@@ -85,7 +85,7 @@ interface MapLayerStyleRenderer {
 
 object MapLayerStyleRenderers {
     val all: List<MapLayerStyleRenderer> = listOf(
-        TopoStyleRenderer,
+        BasemapStyleRenderer,
         TrailsStyleRenderer,
         PoiStyleRenderer,
         RasterStyleRenderer,

@@ -19,8 +19,8 @@ class ProfileRepositoryTest {
             title: Mountain bike
             tagline: Built-in
             layers:
-              - id: topo
-                kind: topo
+              - id: basemap
+                kind: basemap
             legends:
               - title: Class
                 attribute: class
@@ -34,8 +34,8 @@ class ProfileRepositoryTest {
         tagline: Imported profile
         icon: route
         layers:
-          - id: topo
-            kind: topo
+          - id: basemap
+            kind: basemap
         legends:
           - title: Class
             attribute: class
@@ -70,7 +70,7 @@ class ProfileRepositoryTest {
         val parsed = SportProfileCatalog.parseYaml(exported).profiles.single()
         assertThat(parsed.key).isEqualTo("road")
         assertThat(parsed.title).isEqualTo("Road cycling")
-        assertThat(parsed.layers.map { it.id }).containsExactly("topo")
+        assertThat(parsed.layers.map { it.id }).containsExactly("basemap")
 
         val replaced = repository.importProfiles(profileYaml("road", "Gravel roads")).getOrThrow()
         assertThat(replaced.single().title).isEqualTo("Gravel roads")
@@ -131,12 +131,14 @@ class ProfileRepositoryTest {
             title: Trail bike
             tagline: Edited profile
             map:
-              base_url: "https://tiles.example.com/base/{z}/{x}/{y}.pbf"
+              basemap_url: "https://tiles.example.com/basemap/{z}/{x}/{y}.pbf"
+              basemap_attribution: "© Custom basemap"
+              overlay_url: "https://tiles.example.com/overlay/{z}/{x}/{y}.pbf"
+              overlay_attribution: "© Custom overlay"
               terrain_url: "https://tiles.example.com/dem/{z}/{x}/{y}.png"
-              base_attribution: "© Custom tiles"
             layers:
-              - id: topo
-                kind: topo
+              - id: basemap
+                kind: basemap
             legends:
               - title: Class
                 attribute: class
@@ -146,10 +148,13 @@ class ProfileRepositoryTest {
         repository.replaceProfileYaml("mtb", edited).getOrThrow()
         val profile = repository.catalog.value.profile("mtb")
         assertThat(profile.title).isEqualTo("Trail bike")
-        assertThat(profile.mapTheme.baseUrl).isEqualTo("https://tiles.example.com/base/{z}/{x}/{y}.pbf")
+        assertThat(profile.mapTheme.basemapUrl).isEqualTo("https://tiles.example.com/basemap/{z}/{x}/{y}.pbf")
+        assertThat(profile.mapTheme.basemapAttribution).isEqualTo("© Custom basemap")
+        assertThat(profile.mapTheme.overlayUrl).isEqualTo("https://tiles.example.com/overlay/{z}/{x}/{y}.pbf")
+        assertThat(profile.mapTheme.overlayAttribution).isEqualTo("© Custom overlay")
         assertThat(profile.mapTheme.terrainUrl).isEqualTo("https://tiles.example.com/dem/{z}/{x}/{y}.png")
-        assertThat(profile.mapTheme.baseAttribution).isEqualTo("© Custom tiles")
-        assertThat(File(dir, "profiles.yaml").readText()).contains("base_url")
+        assertThat(File(dir, "profiles.yaml").readText()).contains("basemap_url")
+        assertThat(File(dir, "profiles.yaml").readText()).contains("overlay_url")
 
         val wrongKey = repository.replaceProfileYaml("hiking", edited)
         assertThat(wrongKey.isFailure).isTrue()

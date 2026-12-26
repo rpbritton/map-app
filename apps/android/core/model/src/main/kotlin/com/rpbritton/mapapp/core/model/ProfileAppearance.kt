@@ -6,11 +6,15 @@ import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 data class MapThemeConfig(
     val baseStyleAsset: String = "map_style/base.json",
     val spriteName: String = "mapapp",
-    /** Optional remote XYZ templates for core map sources; blank falls back to imported or bundled MBTiles. */
-    val baseUrl: String? = null,
+    /** OpenMapTiles-compatible basemap source (TileJSON or XYZ template). */
+    val basemapUrl: String? = DEFAULT_BASEMAP_URL,
+    val basemapAttribution: String? = DEFAULT_BASEMAP_ATTRIBUTION,
+    /** Custom OSM overlay pack (TileJSON or XYZ template) supplying trails, POIs and water points. */
+    val overlayUrl: String? = null,
+    val overlayAttribution: String? = null,
+    /** Optional remote XYZ templates for terrain/contours; blank falls back to imported or bundled MBTiles. */
     val terrainUrl: String? = null,
     val contoursUrl: String? = null,
-    val baseAttribution: String? = null,
     val terrainAttribution: String? = null,
     val contoursAttribution: String? = null,
     val selectedTrailOpacity: Double = 0.38,
@@ -33,7 +37,12 @@ data class MapThemeConfig(
     val previewContourColor: String = "#D6E2D1",
     val routeStartColor: String = "#2E6B3E",
     val routeEndColor: String = "#B25A1C",
-)
+) {
+    companion object {
+        const val DEFAULT_BASEMAP_URL = "https://tiles.openfreemap.org/planet"
+        const val DEFAULT_BASEMAP_ATTRIBUTION = "© OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors"
+    }
+}
 
 /** Offline corridor defaults owned by one profile (`offline:` in profiles.yaml). */
 data class ProfileOfflineConfig(
@@ -41,26 +50,31 @@ data class ProfileOfflineConfig(
     val bufferMaxKm: Int = 5,
     val bufferDefaultKm: Int = 3,
     val baseMinZoom: Int = 10,
-    val baseMaxZoom: Int = 15,
+    val baseMaxZoom: Int = 14,
+    val osmMinZoom: Int = 10,
+    val osmMaxZoom: Int = 15,
     val terrainMinZoom: Int = 9,
     val terrainMaxZoom: Int = 13,
     val contoursMinZoom: Int = 11,
     val contoursMaxZoom: Int = 14,
     val estimatedBaseBytes: Int = 7_500,
+    val estimatedOsmBytes: Int = 7_500,
     val estimatedTerrainBytes: Int = 140_000,
     val estimatedContoursBytes: Int = 35_000,
     val estimatedOverlayBytes: Int = 25_000,
 ) {
     val estimatedTileBytes: Map<String, Int>
         get() = mapOf(
-            TileCatalog.SOURCE_BASE to estimatedBaseBytes,
+            TileCatalog.SOURCE_BASEMAP to estimatedBaseBytes,
+            TileCatalog.SOURCE_OSM to estimatedOsmBytes,
             TileCatalog.SOURCE_TERRAIN to estimatedTerrainBytes,
             TileCatalog.SOURCE_CONTOURS to estimatedContoursBytes,
         )
 
     val coreZoomRanges: Map<String, IntRange>
         get() = mapOf(
-            TileCatalog.SOURCE_BASE to (baseMinZoom..baseMaxZoom),
+            TileCatalog.SOURCE_BASEMAP to (baseMinZoom..baseMaxZoom),
+            TileCatalog.SOURCE_OSM to (osmMinZoom..osmMaxZoom),
             TileCatalog.SOURCE_TERRAIN to (terrainMinZoom..terrainMaxZoom),
             TileCatalog.SOURCE_CONTOURS to (contoursMinZoom..contoursMaxZoom),
         )

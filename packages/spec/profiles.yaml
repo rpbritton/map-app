@@ -76,9 +76,9 @@ profiles:
     map_hint: "Trails are coloured by STS (mtb:scale) and IMBA grades, falling back to SAC hiking grades where MTB tags are missing; water sources are highlighted."
 
     layers:
-      - id: topo
-        kind: topo
-        title: Topo map
+      - id: basemap
+        kind: basemap
+        title: OpenFreeMap
         enabled: true
         settings:
           hillshade: true
@@ -179,9 +179,9 @@ profiles:
     map_hint: "Trails are coloured by SAC hiking grade (T1–T6); paths and water sources stay prominent."
 
     layers:
-      - id: topo
-        kind: topo
-        title: Topo map
+      - id: basemap
+        kind: basemap
+        title: OpenFreeMap
         enabled: true
         settings:
           hillshade: true
@@ -265,9 +265,9 @@ profiles:
       trail_neutral_label_color: "#5F5A52"
 
     layers:
-      - id: topo
-        kind: topo
-        title: Topo map
+      - id: basemap
+        kind: basemap
+        title: OpenFreeMap
         enabled: true
         settings:
           hillshade: true

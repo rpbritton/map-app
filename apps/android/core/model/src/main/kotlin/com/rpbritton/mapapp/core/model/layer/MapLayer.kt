@@ -22,7 +22,7 @@ sealed interface MapLayerConfig {
 }
 
 enum class MapLayerKind(val key: String, val title: String) {
-    TOPO("topo", "Topo map"),
+    BASEMAP("basemap", "Basemap"),
     TRAILS("trails", "Trails"),
     POIS("pois", "POIs"),
     RASTER("raster", "Raster tiles"),
@@ -47,7 +47,7 @@ interface MapLayerType {
 
 object MapLayerTypes {
     val all: List<MapLayerType> = listOf(
-        TopoLayerType,
+        BasemapLayerType,
         TrailsLayerType,
         PoiLayerType,
         RasterLayerType,
@@ -60,13 +60,13 @@ object MapLayerTypes {
     fun type(kind: MapLayerKind): MapLayerType = byKind[kind] ?: error("No layer type for ${kind.key}")
 
     fun parse(id: String, kindKey: String, settings: YamlMap): MapLayerConfig {
-        val legacyRaster = kindKey == "heatmap"
-        val kind = if (legacyRaster) {
-            MapLayerKind.RASTER
-        } else {
-            MapLayerKind.entries.firstOrNull { it.key == kindKey }
-                ?: error("Layer '$id' has unknown kind '$kindKey'")
+        val normalizedKey = when (kindKey) {
+            "heatmap" -> "raster"
+            "topo" -> "basemap"
+            else -> kindKey
         }
+        val kind = MapLayerKind.entries.firstOrNull { it.key == normalizedKey }
+            ?: error("Layer '$id' has unknown kind '$kindKey'")
         require(kind in byKind) { "Layer '$id' kind '${kind.key}' is disabled" }
         return type(kind).parse(id, settings)
     }

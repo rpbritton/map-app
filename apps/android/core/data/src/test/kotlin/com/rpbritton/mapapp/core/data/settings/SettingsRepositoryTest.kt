@@ -9,7 +9,7 @@ import com.rpbritton.mapapp.core.model.TileFormat
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
-import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
+import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -50,9 +50,9 @@ class SettingsRepositoryTest {
     fun `layer stacks persist per profile and deserialize typed configs`() = runTest {
         val stack = listOf(
             MapLayerInstance(
-                id = "topo",
-                title = "Topo map",
-                config = TopoLayerConfig(hillshade = false),
+                id = "basemap",
+                title = "OpenFreeMap",
+                config = BasemapLayerConfig(hillshade = false),
             ),
             MapLayerInstance(
                 id = "water",

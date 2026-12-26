@@ -22,10 +22,18 @@ class CorridorCalculatorTest {
     fun `spec contains each core source with its offline zoom range`() {
         val spec = CorridorCalculator.spec(route, bufferKm = 2)
         assertThat(spec.ranges.map { it.source })
-            .containsExactly(TileCatalog.SOURCE_BASE, TileCatalog.SOURCE_TERRAIN, TileCatalog.SOURCE_CONTOURS).inOrder()
-        val base = spec.ranges.first { it.source == TileCatalog.SOURCE_BASE }
+            .containsExactly(
+                TileCatalog.SOURCE_BASEMAP,
+                TileCatalog.SOURCE_OSM,
+                TileCatalog.SOURCE_TERRAIN,
+                TileCatalog.SOURCE_CONTOURS,
+            ).inOrder()
+        val base = spec.ranges.first { it.source == TileCatalog.SOURCE_BASEMAP }
         assertThat(base.minZoom).isEqualTo(10)
-        assertThat(base.maxZoom).isEqualTo(15)
+        assertThat(base.maxZoom).isEqualTo(14)
+        val osm = spec.ranges.first { it.source == TileCatalog.SOURCE_OSM }
+        assertThat(osm.minZoom).isAtLeast(10)
+        assertThat(osm.maxZoom).isAtLeast(14)
         val terrain = spec.ranges.first { it.source == TileCatalog.SOURCE_TERRAIN }
         assertThat(terrain.minZoom).isEqualTo(9)
         assertThat(terrain.maxZoom).isEqualTo(13)
@@ -85,7 +93,8 @@ class CorridorCalculatorTest {
     fun `overlay and core zoom ranges can be overridden per profile and layer`() {
         val source = TileCatalog.overlaySource(null, "https://example.com/{z}/{x}/{y}.png")
         val core = mapOf(
-            TileCatalog.SOURCE_BASE to 8..12,
+            TileCatalog.SOURCE_BASEMAP to 8..12,
+            TileCatalog.SOURCE_OSM to 9..13,
             TileCatalog.SOURCE_TERRAIN to 7..11,
             TileCatalog.SOURCE_CONTOURS to 9..12,
         )
@@ -96,8 +105,8 @@ class CorridorCalculatorTest {
             overlayZoomRanges = mapOf(source to 9..17),
             coreZoomRanges = core,
         )
-        assertThat(spec.ranges.first { it.source == TileCatalog.SOURCE_BASE }.minZoom).isEqualTo(8)
-        assertThat(spec.ranges.first { it.source == TileCatalog.SOURCE_BASE }.maxZoom).isEqualTo(12)
+        assertThat(spec.ranges.first { it.source == TileCatalog.SOURCE_BASEMAP }.minZoom).isEqualTo(8)
+        assertThat(spec.ranges.first { it.source == TileCatalog.SOURCE_BASEMAP }.maxZoom).isEqualTo(12)
         assertThat(spec.ranges.first { it.source == source }.minZoom).isEqualTo(9)
         assertThat(spec.ranges.first { it.source == source }.maxZoom).isEqualTo(17)
         val overlayTiles = CorridorCalculator.keys(spec).count { it.source == source }

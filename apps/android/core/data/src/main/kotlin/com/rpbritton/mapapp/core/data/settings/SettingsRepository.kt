@@ -13,6 +13,7 @@ import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.ProfileSettings
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig
+import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
@@ -74,6 +75,7 @@ class SettingsRepository(context: Context) {
             // ignored because cache identity is derived from tile_url.
             val migrated = encoded
                 .replace("\"type\":\"heatmap\"", "\"type\":\"raster\"")
+                .replace("\"type\":\"topo\"", "\"type\":\"basemap\"")
                 .replace("\"period\":", "\"url_key\":")
             return runCatching { json.decodeFromString(settingsSerializer, migrated) }
                 .map(::migrateLegacyLayers)
@@ -95,6 +97,7 @@ class SettingsRepository(context: Context) {
             ?.let { raw ->
                 val migrated = raw
                     .replace("\"type\":\"heatmap\"", "\"type\":\"raster\"")
+                    .replace("\"type\":\"topo\"", "\"type\":\"basemap\"")
                     .replace("\"period\":", "\"url_key\":")
                 runCatching { json.decodeFromString(legacyLayerStacksSerializer, migrated) }.getOrDefault(emptyMap())
             }
@@ -134,6 +137,11 @@ class SettingsRepository(context: Context) {
             }
             val migrated = active.map { layer ->
                 when (val config = layer.config) {
+                    is BasemapLayerConfig -> if (layer.id == "topo" && active.none { it.id == "basemap" }) {
+                        layer.copy(id = "basemap", title = if (layer.title == "Topo map") "OpenFreeMap" else layer.title)
+                    } else {
+                        layer
+                    }
                     is RasterLayerConfig -> if (config.tileUrl.contains("/weeklyheat/") && config.colorPreset != "weekly") {
                         layer.copy(
                             config = config.copy(

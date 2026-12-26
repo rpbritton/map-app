@@ -238,7 +238,12 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Column {
                         Text("MAP DATA", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(8.dp))
-                        val labels = listOf("base" to "Base map", "dem" to "Terrain DEM", "contours" to "Contours")
+                        val labels = listOf(
+                            "basemap" to "Basemap (OpenMapTiles)",
+                            "osm" to "OSM overlay (trails, POIs)",
+                            "dem" to "Terrain DEM",
+                            "contours" to "Contours",
+                        )
                         for ((source, label) in labels) {
                             val imported = state.mapSources[source]
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -246,7 +251,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                     Text(label, style = MaterialTheme.typography.titleSmall)
                                     Text(
                                         imported?.let { "Imported · ${RouteFormat.bytes(it.bytes)}" }
-                                            ?: "Bundled demo or profile remote URL",
+                                            ?: "Profile URL or bundled sample data",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -262,7 +267,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Import region .mbtiles archives, or set map.base_url, terrain_url and contours_url in profiles.yaml.",
+                            "Import region .mbtiles archives, or set map.basemap_url, overlay_url, terrain_url and contours_url in profiles.yaml. The basemap uses OpenMapTiles layers; the overlay pack supplies trails, POIs and water points.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

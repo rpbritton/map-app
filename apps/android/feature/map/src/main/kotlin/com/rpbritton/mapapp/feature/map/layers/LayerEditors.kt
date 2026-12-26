@@ -28,7 +28,7 @@ interface LayerEditor {
 
 object LayerEditors {
     val all: List<LayerEditor> = listOf(
-        TopoLayerEditor,
+        BasemapLayerEditor,
         TrailsLayerEditor,
         PoiLayerEditor,
         RasterLayerEditor,

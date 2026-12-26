@@ -19,7 +19,9 @@ python3 demo/make_heatmap_tiles.py
 ```
 
 The app itself never runs this pipeline; it is a PC-side build step for the bundled sample data.
-Replace the archives with a remote XYZ endpoint (see `TileUpstream`) when you host real tiles.
+`vector.mbtiles` is loaded as the custom `osm` overlay pack (`trail`, `poi`, `water_point`); the
+default basemap comes from OpenFreeMap's OpenMapTiles tiles. Build a regional pack with the same
+profile and import it under Settings → Map data as the OSM overlay (or host it as `overlay_url`).
 `demo/blackstrap-difficulty.tsv` and `demo/highland-difficulty.tsv` are bundled-sample-only
 enrichments: OSM has very few `mtb:scale` tags in these extracts, so the sample builds pass
 `-Dmapapp.overrides=...` to add Trailforks-like variety; real OSM builds omit them and stay untouched.

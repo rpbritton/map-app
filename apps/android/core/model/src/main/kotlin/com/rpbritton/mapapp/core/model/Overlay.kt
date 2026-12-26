@@ -47,6 +47,14 @@ fun isValidTileUrlTemplate(template: String): Boolean =
     (template.startsWith("http://") || template.startsWith("https://") || template.startsWith("demo://")) &&
         template.contains("{z}") && template.contains("{x}") && template.contains("{y}")
 
+/** True when [url] is an HTTP(S) XYZ template or a TileJSON document URL. */
+fun isValidTileSourceUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    if (!isValidHttpUrl(trimmed)) return false
+    if ('{' !in trimmed) return true
+    return trimmed.contains("{z}") && trimmed.contains("{x}") && trimmed.contains("{y}")
+}
+
 /** Extracts a host from a URL template, tolerating `{z}/{x}/{y}` placeholders. */
 fun hostOfUrlTemplate(urlTemplate: String): String {
     val withoutScheme = urlTemplate.substringAfter("://", missingDelimiterValue = urlTemplate)

@@ -7,7 +7,7 @@ import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
-import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
+import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
 import org.junit.Test
 
@@ -37,11 +37,11 @@ class SportProfileCatalogTest {
     fun `mtb profile is a complete layer stack with live raster and POI configuration`() {
         val mtb = catalog.profile("mtb")
         assertThat(mtb.layers.map { it.id }).containsExactly(
-            "topo", "strava-yearly", "strava-weekly", "route", "trails",
+            "basemap", "strava-yearly", "strava-weekly", "route", "trails",
             "osm-direction-arrows", "water-sources",
         ).inOrder()
         assertThat(mtb.layers.map { it.kindKey }).containsExactly(
-            "topo", "raster", "raster", "route", "trails", "arrows", "pois",
+            "basemap", "raster", "raster", "route", "trails", "arrows", "pois",
         ).inOrder()
         assertThat(mtb.layers.first { it.id == "route" }.config).isEqualTo(
             RouteLayerConfig(opacity = 0.82, showArrows = true),
@@ -121,7 +121,7 @@ class SportProfileCatalogTest {
                         assertThat(config.icon).isIn(PoiLayerConfig.ICON_KEYS)
                         assertThat(color.matches(config.color)).isTrue()
                     }
-                    is TopoLayerConfig -> Unit
+                    is BasemapLayerConfig -> Unit
                 }
             }
             for (legend in profile.legends) {
@@ -158,8 +158,8 @@ class SportProfileCatalogTest {
                 tagline: Quick
                 icon: bike
                 layers:
-                  - id: topo
-                    kind: topo
+                  - id: basemap
+                    kind: basemap
                   - id: route
                     kind: route
                   - id: trails
@@ -176,8 +176,8 @@ class SportProfileCatalogTest {
                 tagline: Smooth and fast
                 icon: road
                 layers:
-                  - id: topo
-                    kind: topo
+                  - id: basemap
+                    kind: basemap
                   - id: trails
                     kind: trails
                     settings:
@@ -194,7 +194,7 @@ class SportProfileCatalogTest {
         assertThat(custom.next("bike").key).isEqualTo("road")
         assertThat(custom.profile("road").legends.single().grades.single().colorHex).isEqualTo("#445566")
         assertThat(custom.profile("bike").layers.map { it.kind }).containsExactly(
-            MapLayerKind.TOPO, MapLayerKind.ROUTE, MapLayerKind.TRAILS,
+            MapLayerKind.BASEMAP, MapLayerKind.ROUTE, MapLayerKind.TRAILS,
         ).inOrder()
     }
 
@@ -406,7 +406,7 @@ mappings: []
         assertThat(profile.mapTheme.waypointIconOverrides["summit"]).isEqualTo("parking")
         assertThat(profile.mapTheme.waypointIconOverrides["*"]).isEqualTo("shelter")
         assertThat(profile.offline.bufferDefaultKm).isEqualTo(4)
-        assertThat(profile.offline.coreZoomRanges[TileCatalog.SOURCE_BASE]).isEqualTo(8..16)
+        assertThat(profile.offline.coreZoomRanges[TileCatalog.SOURCE_BASEMAP]).isEqualTo(8..16)
         assertThat(profile.offline.estimatedOverlayBytes).isEqualTo(33_000)
         assertThat(profile.poiCategories.single().kinds).containsExactly("cafe", "bakery")
 

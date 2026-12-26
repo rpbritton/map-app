@@ -10,7 +10,7 @@ import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
-import com.rpbritton.mapapp.core.model.layer.TopoLayerConfig
+import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
 import java.io.File
 import kotlinx.serialization.json.Json
@@ -82,19 +82,21 @@ class MapStyleComposerTest {
 
         val sources = style["sources"]!!.jsonObject
         assertThat(sources.keys).containsExactly(
-            "base", "terrain", "contours", "routes", "segments", "selected-trail",
+            "basemap", "osm", "terrain", "contours", "routes", "segments", "selected-trail",
             "scrub-marker", "waypoints", "user-location",
         )
-        assertThat(sources["base"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
-            .isEqualTo("$tiles/base/{z}/{x}/{y}.pbf")
+        assertThat(sources["basemap"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/basemap/{z}/{x}/{y}.pbf")
+        assertThat(sources["osm"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/osm/{z}/{x}/{y}.pbf")
 
         val ids = layerIds(style)
         assertThat(ids).containsExactly(
             "background",
-            "topo-hillshade", "topo-land-wood", "topo-land-open", "topo-land-urban", "topo-contours-raster",
-            "topo-water-poly", "topo-waterway-line", "topo-building-fill", "topo-road-casing", "topo-road-line",
+            "basemap-hillshade", "basemap-land-wood", "basemap-land-open", "basemap-land-urban", "basemap-contours-raster",
+            "basemap-water-poly", "basemap-waterway-line", "basemap-building-fill", "basemap-road-casing", "basemap-road-line",
             "selected-trail-highlight", "route-line", "trails-trail-casing", "trails-trail-line",
-            "topo-road-labels", "topo-place-labels", "topo-place-labels-minor", "topo-peak-dots", "topo-peak-labels",
+            "basemap-road-labels", "basemap-place-labels", "basemap-place-labels-minor", "basemap-peak-dots", "basemap-peak-labels",
             "trails-trail-labels",
             "route-arrows", "osm-direction-arrows-trail-direction-arrows",
             "water-sources-water-markers", "water-sources-water-labels",
@@ -104,8 +106,14 @@ class MapStyleComposerTest {
 
         assertThat(layerById(style, "background")["paint"]!!.jsonObject["background-color"]!!.jsonPrimitive.content)
             .isEqualTo("#F5F4EF")
-        assertThat(layerById(style, "topo-water-poly")["paint"]!!.jsonObject["fill-color"]!!.jsonPrimitive.content)
+        assertThat(layerById(style, "basemap-water-poly")["paint"]!!.jsonObject["fill-color"]!!.jsonPrimitive.content)
             .isEqualTo("#97A8B8")
+        assertThat(layerById(style, "basemap-water-poly")["source"]!!.jsonPrimitive.content).isEqualTo("basemap")
+        assertThat(layerById(style, "basemap-water-poly")["source-layer"]!!.jsonPrimitive.content).isEqualTo("water")
+        assertThat(layerById(style, "trails-trail-line")["source"]!!.jsonPrimitive.content).isEqualTo("osm")
+        assertThat(layerById(style, "water-sources-water-markers")["source"]!!.jsonPrimitive.content).isEqualTo("osm")
+        assertThat(layerById(style, "osm-direction-arrows-trail-direction-arrows")["source"]!!.jsonPrimitive.content)
+            .isEqualTo("osm")
         assertThat(layerById(style, "trails-trail-casing")["paint"]!!.jsonObject["line-color"]!!.jsonPrimitive.content)
             .isEqualTo("#FFFFFF")
         assertThat(layerById(style, "trails-trail-line")["type"]!!.jsonPrimitive.content).isEqualTo("line")
@@ -240,18 +248,18 @@ class MapStyleComposerTest {
     }
 
     @Test
-    fun `topo settings hide terrain contours and labels`() {
+    fun `basemap settings hide terrain contours and labels`() {
         val mtb = catalog.profile("mtb")
         val layers = mtb.layers.map {
-            if (it.config is TopoLayerConfig) {
-                it.copy(config = TopoLayerConfig(hillshade = false, contours = false, labels = false))
+            if (it.config is BasemapLayerConfig) {
+                it.copy(config = BasemapLayerConfig(hillshade = false, contours = false, labels = false))
             } else it
         }
         val ids = layerIds(compose(mtb, layers))
-        assertThat(ids).doesNotContain("topo-hillshade")
-        assertThat(ids).doesNotContain("topo-contours-raster")
-        assertThat(ids).doesNotContain("topo-place-labels")
-        assertThat(ids).contains("topo-land-open")
+        assertThat(ids).doesNotContain("basemap-hillshade")
+        assertThat(ids).doesNotContain("basemap-contours-raster")
+        assertThat(ids).doesNotContain("basemap-place-labels")
+        assertThat(ids).contains("basemap-land-open")
     }
 
     @Test
@@ -309,7 +317,7 @@ class MapStyleComposerTest {
             title = "Road cycling",
             icon = "road",
             layers = listOf(
-                MapLayerInstance("topo", "Topo map", config = TopoLayerConfig()),
+                MapLayerInstance("basemap", "OpenFreeMap", config = BasemapLayerConfig()),
                 MapLayerInstance("trails", "Road trails", config = TrailsLayerConfig("map_style/profile_gravel.json")),
             ),
         )
@@ -420,16 +428,22 @@ class MapStyleComposerTest {
         val mtb = catalog.profile("mtb")
         val profile = mtb.copy(
             mapTheme = mtb.mapTheme.copy(
-                baseUrl = "https://tiles.example.com/base/{z}/{x}/{y}.pbf",
-                baseAttribution = "© Custom base",
+                basemapUrl = "https://tiles.example.com/basemap/{z}/{x}/{y}.pbf",
+                basemapAttribution = "© Custom basemap",
+                overlayUrl = "https://tiles.example.com/osm/{z}/{x}/{y}.pbf",
+                overlayAttribution = "© Custom overlay",
                 terrainUrl = "https://tiles.example.com/dem/{z}/{x}/{y}.png",
             ),
         )
         val style = compose(profile, mapSourceRevision = "rev123")
-        val base = style["sources"]!!.jsonObject["base"]!!.jsonObject
+        val base = style["sources"]!!.jsonObject["basemap"]!!.jsonObject
         assertThat(base["tiles"]!!.jsonArray.first().jsonPrimitive.content)
-            .isEqualTo("$tiles/base/{z}/{x}/{y}.pbf?v=rev123")
-        assertThat(base["attribution"]!!.jsonPrimitive.content).isEqualTo("© Custom base")
+            .isEqualTo("$tiles/basemap/{z}/{x}/{y}.pbf?v=rev123")
+        assertThat(base["attribution"]!!.jsonPrimitive.content).isEqualTo("© Custom basemap")
+        val osm = style["sources"]!!.jsonObject["osm"]!!.jsonObject
+        assertThat(osm["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/osm/{z}/{x}/{y}.pbf?v=rev123")
+        assertThat(osm["attribution"]!!.jsonPrimitive.content).isEqualTo("© Custom overlay")
         val terrain = style["sources"]!!.jsonObject["terrain"]!!.jsonObject
         assertThat(terrain["tiles"]!!.jsonArray.first().jsonPrimitive.content)
             .isEqualTo("$tiles/dem/{z}/{x}/{y}.png?v=rev123")

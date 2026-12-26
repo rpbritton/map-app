@@ -66,20 +66,26 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   `arrows` configures vector layer, attribute, colours, spacing, opacity and size. The `segments`
   layer kind is currently disabled in code (its model/renderer/editor modules are kept for a later
   iteration); YAML with `kind: segments` is rejected and legacy saved stacks drop it.
-- **Profile map/offline theme.** Profile YAML owns `map:` (base style asset, sprite, remote
-  `base_url` / `terrain_url` / `contours_url` XYZ templates and attributions, hillshade and tilt
-  limits, selected-trail highlight, marker/trail/waypoint/preview colours, waypoint icon
-  overrides) and `offline:` (buffer range/default, per-source zoom ranges and size estimates).
-  User-imported region MBTiles for base/DEM/contours are managed under Settings → Map data and
-  override the bundled sample; changing map data revises style URLs and resets stale offline
-  caches. Settings → **Edit active profile YAML** edits profile presets, map/offline blocks, POI
-  categories and layers with validation before saving. Profile defaults drive fresh installs when
-  no active profile key is stored.
+- **Separate basemap and OSM overlay sources.** The `basemap` layer renders OpenMapTiles schema
+  (OpenFreeMap by default: `https://tiles.openfreemap.org/planet` TileJSON, or any compatible
+  XYZ template / imported OpenMapTiles MBTiles). The `trails`, `pois` and `arrows` layers read a
+  separate custom overlay pack (`osm` source: bundled sample `vector.mbtiles`, imported
+  `osm.mbtiles` produced by Geofabrik + Planetiler, or profile `map.overlay_url`). Both vector
+  sources are fetched through the local tile server and cached/offline-pinned like other sources.
+- **Profile map/offline theme.** Profile YAML owns `map:` (base style asset, sprite,
+  `basemap_url` / `overlay_url` / `terrain_url` / `contours_url` templates or TileJSON URLs and
+  attributions, hillshade and tilt limits, selected-trail highlight, marker/trail/waypoint/preview
+  colours, waypoint icon overrides) and `offline:` (buffer range/default, basemap/OSM/terrain/
+  contour zoom ranges and size estimates). Imported region MBTiles for basemap/OSM overlay/DEM/
+  contours are managed under Settings → Map data and take precedence over profile URLs; changing
+  map data revises style URLs and resets stale offline caches. Settings → **Edit active profile
+  YAML** edits profile presets, map/offline blocks, POI categories and layers with validation
+  before saving.
 - **Map state persists.** The selected route, map camera (target/zoom/bearing/tilt) and last tab
   are saved; relaunching returns to the same Map view (or tab). The map view falls back to fitting
   the selected route when no camera was saved.
-- **Offline corridors.** Toggle a route offline to cache base, terrain, contours and every enabled
-  raster source across all profiles using the largest profile buffer and configured core/overlay
+- **Offline corridors.** Toggle a route offline to cache basemap, OSM overlay, terrain, contours
+  and every enabled raster source across all profiles using the largest profile buffer and configured core/overlay
   zoom ranges. One SQLite tile store is shared with ref-counted pins and LRU browse-cache cleanup.
   Settings shows offline routes with retry/cancel/clear, a **Clear all** action, stale-data cleanup
   and a 64/128/256 MB browse-cache limit.
@@ -159,8 +165,8 @@ present; otherwise they produce an unsigned release APK.
 - Instrumented Compose smoke test: `apps/android/app/src/androidTest/.../AppSmokeTest.kt`.
 - Emulator (API 35, SwiftShader):
   - Relaunch restored the Map tab, `Blackstrap Updraft Loop` route and saved camera.
-  - Layer rows show a switch only; tapping expands; hold-drag moved `Topo map` from
-    index 1 to 3; expanded settings contain rename, kind controls, Duplicate and Delete.
+  - Layer rows show a switch only; tapping expands; hold-drag moved `OpenFreeMap` from
+    index 0 to 2; expanded settings contain rename, kind controls, Duplicate and Delete.
   - Strava yearly/weekly live raster rows replace demo heatmap layers; sign-in hides the bottom
     navigation and Cancel/Done returns to the same expanded layer settings sheet.
   - POI editor is generic (categories, icon key, colour picker with HSV sliders + raw `#FF0000`
@@ -170,8 +176,10 @@ present; otherwise they produce an unsigned release APK.
 
 ## Limitations
 
-- Bundled vector tiles cover the sample regions only; use Settings → Map data to import region
-  MBTiles or set profile `map.base_url` / `terrain_url` / `contours_url` for remote endpoints.
+- The default basemap is worldwide OpenFreeMap (OpenMapTiles schema); the bundled custom overlay
+  pack (trail difficulty, POIs, water points) covers the sample regions only. Import regional
+  overlay/basemap MBTiles under Settings → Map data or set `map.basemap_url` / `overlay_url` /
+  `terrain_url` / `contours_url` in `profiles.yaml`.
 - Strava heatmap access is an unofficial personal integration and can change; cached tiles are for
   personal offline use only, not redistribution. Public low-res Strava tiles stop at z11;
   authenticated tiles use z11–15 and are overzoomed above z15.

@@ -89,8 +89,8 @@ class GeoModelTest {
 
     @Test
     fun `offline spec zoom ranges cover expected sources`() {
-        val spec = OfflineSpec(GeoBounds(47.0, 9.0, 47.1, 9.1), 3.0, listOf(OfflineSourceRange(TileCatalog.SOURCE_BASE, 13, 13)))
-        assertThat(TileCatalog.offlineZoomRanges[TileCatalog.SOURCE_BASE]).isEqualTo(10..15)
+        val spec = OfflineSpec(GeoBounds(47.0, 9.0, 47.1, 9.1), 3.0, listOf(OfflineSourceRange(TileCatalog.SOURCE_BASEMAP, 13, 13)))
+        assertThat(TileCatalog.offlineZoomRanges[TileCatalog.SOURCE_BASEMAP]).isEqualTo(10..14)
         assertThat(TileCatalog.offlineZoomRanges[TileCatalog.SOURCE_TERRAIN]).isEqualTo(9..13)
         assertThat(TileCatalog.offlineZoomRanges[TileCatalog.SOURCE_CONTOURS]).isEqualTo(11..14)
         assertThat(TileCatalog.isOverlay(TileCatalog.overlaySource("abc", "https://example.com/{z}/{x}/{y}.png"))).isTrue()

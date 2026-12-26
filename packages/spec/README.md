@@ -12,20 +12,25 @@ Kotlin branching in the UI.
   - a `profiles` list. Each profile declares metadata (`key`, `title`, `tagline`, `icon`,
     `map_hint`), optional profile customisation blocks, an ordered `layers` stack (bottom to top,
     each with `enabled`), and `legends`.
-    - `map`: `base_style` (MapLibre base JSON asset), `sprite`, optional remote XYZ templates
-      `base_url` / `terrain_url` / `contours_url` (with optional `base_attribution` /
-      `terrain_attribution` / `contours_attribution`), hillshade tuning
+    - `map`: `base_style` (MapLibre base JSON asset), `sprite`, `basemap_url` (OpenFreeMap/
+      OpenMapTiles TileJSON or XYZ template; defaults to `https://tiles.openfreemap.org/planet`),
+      `overlay_url` (custom OSM overlay pack TileJSON or XYZ template), `terrain_url` /
+      `contours_url` XYZ templates, optional `basemap_attribution` / `overlay_attribution` /
+      `terrain_attribution` / `contours_attribution`, hillshade tuning
       (`hillshade_flat`, `hillshade_tilted`, `hillshade_reference_tilt`), `max_tilt`,
       selected-trail styling, marker/route-preview/trail fallback colours, and optional
-      `waypoint_icons` overrides. Remote templates take precedence over imported MBTiles, which
-      take precedence over the bundled sample.
+      `waypoint_icons` overrides. Imported MBTiles take precedence over profile URLs, which take
+      precedence over bundled sample data.
     - `offline`: `buffer_min_km` / `buffer_max_km` / `buffer_default_km`, per-source zoom ranges
-      (`base_*`, `terrain_*`, `contours_*`) and size estimates.
+      (`base_*`, `osm_*`, `terrain_*`, `contours_*`) and size estimates.
   - Current layer kinds (each kind has one model/parser, one style renderer and one settings
     editor module):
-    - `topo`: composite basemap (terrain shading, contours and labels toggles)
-    - `trails`: trail rendering from a `style_asset` fragment plus automatic difficulty mapping
-    - `pois`: a generic POI group. Settings: `categories` (keys from the profile's
+    - `basemap`: OpenMapTiles-compatible basemap (terrain shading, contours and labels toggles).
+      Reads the `basemap` vector source; OpenFreeMap is a source default, not a hard-coded provider.
+    - `trails`: trail rendering from a `style_asset` fragment plus automatic difficulty mapping.
+      Reads the custom `osm` overlay source (`trail` source-layer), separate from the basemap.
+    - `pois`: a generic POI group reading `poi`/`water_point` from the custom `osm` overlay
+      source. Settings: `categories` (keys from the profile's
       `poi_categories`), `icon` (icon key from the POI icon set), `color` (`#RRGGBB`, colour
       picker), and `show_labels`. The layer's title is its label; add multiple POI layers for
       different groups/icons/colours. Bundled profiles configure `water-sources` with the water
@@ -49,7 +54,8 @@ Kotlin branching in the UI.
       above or below. Settings: `opacity`, `dimmed_opacity`, `show_arrows`, `color`,
       `width_scale`, `arrow_spacing_px`, `arrow_color`, `arrow_outline_color`, `arrow_opacity`,
       `arrow_size_scale`, plus route preview `casing_color`, `casing_width`, `preview_width`.
-    - `arrows`: vector one-way direction chevrons (`source: osm_oneway`) with `vector_layer`,
+    - `arrows`: vector one-way direction chevrons (`source: osm_oneway`, reading the custom
+      `osm` overlay source) with `vector_layer`,
       `attribute`, `color`, `outline_color`, `opacity`, `spacing_px`, `icon_size_scale`.
 - `difficulty-mappings.yaml` — regional difficulty colour mappings used automatically by location:
   `global` (STS), `us` (green / blue / black / double black), `nz` (six grades: white / green /
@@ -160,11 +166,12 @@ profile corridor buffer and includes enabled raster sources across every profile
 offline routes with Retry/Clear, Clear all, stale-data cleanup and a browse-cache limit. Routes can
 be renamed or deleted (and their offline files/pins released) from the library card menu.
 
-Style fragments live in `apps/android/core/map/src/main/assets/map_style/`: a pale Topo-style base
-plus per-profile trail layer fragments. `MapStyleComposer` compiles the active profile's YAML
-layer stack into MapLibre style JSON; each layer kind has its own renderer under
-`core/map/.../layers/`. The topo layer emits its underlay at its stack position, base labels after
-data layers, trail labels next, arrow overlays and POIs above, preserving the trail-first map look.
+Style fragments live in `apps/android/core/map/src/main/assets/map_style/`: a pale
+OpenMapTiles-schema base plus per-profile trail layer fragments (`osm` source). `MapStyleComposer`
+compiles the active profile's YAML layer stack into MapLibre style JSON; each layer kind has its
+own renderer under `core/map/.../layers/`. The basemap layer emits its underlay at its stack
+position, base labels after data layers, trail labels next, arrow overlays and POIs above,
+preserving the trail-first map look.
 The `route` layer controls where the selected route highlight lands; legacy stacks without a route
 layer keep the old under-trails placement. Waypoint, scrub-marker, user-location, selected-trail
 highlight and preview colours come from the profile `map:` block.
@@ -175,10 +182,12 @@ Profile-level customisation example:
 map:
   base_style: map_style/base.json
   sprite: mapapp
-  base_url: "https://tiles.example.com/base/{z}/{x}/{y}.pbf"
+  basemap_url: "https://tiles.example.com/basemap/{z}/{x}/{y}.pbf"
+  overlay_url: "https://tiles.example.com/osm/{z}/{x}/{y}.pbf"
   terrain_url: "https://tiles.example.com/dem/{z}/{x}/{y}.png"
   contours_url: "https://tiles.example.com/contours/{z}/{x}/{y}.png"
-  base_attribution: "© Custom tiles"
+  basemap_attribution: "© Custom basemap"
+  overlay_attribution: "© Custom overlay"
   hillshade_flat: 0.12
   hillshade_tilted: 0.46
   max_tilt: 58
@@ -191,7 +200,9 @@ offline:
   buffer_max_km: 5
   buffer_default_km: 3
   base_min_zoom: 10
-  base_max_zoom: 15
+  base_max_zoom: 14
+  osm_min_zoom: 10
+  osm_max_zoom: 15
 poi_categories:
   - { key: cafe, title: Cafe, kinds: [cafe, bakery], icon: parking, color: "#6C4D38" }
 ```

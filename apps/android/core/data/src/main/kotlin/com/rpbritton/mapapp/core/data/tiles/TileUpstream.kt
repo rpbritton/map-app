@@ -41,7 +41,7 @@ class DemoMbtilesUpstream(
     private val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
 ) : TileUpstream {
     private val archiveNames = mapOf(
-        TileCatalog.SOURCE_BASE to "vector.mbtiles",
+        TileCatalog.SOURCE_OSM to "vector.mbtiles",
         TileCatalog.SOURCE_TERRAIN to "dem.mbtiles",
         TileCatalog.SOURCE_CONTOURS to "contours.mbtiles",
     )

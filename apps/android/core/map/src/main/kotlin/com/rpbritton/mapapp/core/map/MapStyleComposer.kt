@@ -173,7 +173,8 @@ object MapStyleComposer {
     ) {
         val theme = profile.mapTheme
         val attributions = mapOf(
-            "base" to theme.baseAttribution,
+            "basemap" to theme.basemapAttribution,
+            "osm" to theme.overlayAttribution,
             "terrain" to theme.terrainAttribution,
             "contours" to theme.contoursAttribution,
         )

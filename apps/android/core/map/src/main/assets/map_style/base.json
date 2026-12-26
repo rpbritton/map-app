@@ -7,10 +7,19 @@
   "glyphs": "__GLYPHS__/{fontstack}/{range}.pbf",
   "sprite": "__SPRITE__",
   "sources": {
-    "base": {
+    "basemap": {
       "type": "vector",
       "tiles": [
-        "__TILES__/base/{z}/{x}/{y}.pbf"
+        "__TILES__/basemap/{z}/{x}/{y}.pbf"
+      ],
+      "minzoom": 0,
+      "maxzoom": 14,
+      "attribution": "© OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors"
+    },
+    "osm": {
+      "type": "vector",
+      "tiles": [
+        "__TILES__/osm/{z}/{x}/{y}.pbf"
       ],
       "minzoom": 8,
       "maxzoom": 15,
@@ -101,8 +110,8 @@
     {
       "id": "land-wood",
       "type": "fill",
-      "source": "base",
-      "source-layer": "land",
+      "source": "basemap",
+      "source-layer": "landcover",
       "minzoom": 8,
       "filter": [
         "==",
@@ -120,8 +129,8 @@
     {
       "id": "land-open",
       "type": "fill",
-      "source": "base",
-      "source-layer": "land",
+      "source": "basemap",
+      "source-layer": "landcover",
       "minzoom": 10,
       "filter": [
         "in",
@@ -162,8 +171,8 @@
     {
       "id": "land-urban",
       "type": "fill",
-      "source": "base",
-      "source-layer": "land",
+      "source": "basemap",
+      "source-layer": "landuse",
       "minzoom": 11,
       "filter": [
         "in",
@@ -208,7 +217,7 @@
     {
       "id": "water-poly",
       "type": "fill",
-      "source": "base",
+      "source": "basemap",
       "source-layer": "water",
       "minzoom": 8,
       "paint": {
@@ -219,7 +228,7 @@
     {
       "id": "waterway-line",
       "type": "line",
-      "source": "base",
+      "source": "basemap",
       "source-layer": "waterway",
       "minzoom": 9,
       "layout": {
@@ -305,7 +314,7 @@
     {
       "id": "building-fill",
       "type": "fill",
-      "source": "base",
+      "source": "basemap",
       "source-layer": "building",
       "minzoom": 14,
       "paint": {
@@ -317,16 +326,16 @@
     {
       "id": "road-casing",
       "type": "line",
-      "source": "base",
-      "source-layer": "road",
+      "source": "basemap",
+      "source-layer": "transportation",
       "minzoom": 8,
       "filter": [
         "!=",
         [
           "get",
-          "tunnel"
+          "brunnel"
         ],
-        1
+        "tunnel"
       ],
       "layout": {
         "line-cap": "round",
@@ -424,16 +433,16 @@
     {
       "id": "road-line",
       "type": "line",
-      "source": "base",
-      "source-layer": "road",
+      "source": "basemap",
+      "source-layer": "transportation",
       "minzoom": 8,
       "filter": [
         "!=",
         [
           "get",
-          "tunnel"
+          "brunnel"
         ],
-        1
+        "tunnel"
       ],
       "layout": {
         "line-cap": "round",
@@ -759,8 +768,8 @@
     {
       "id": "road-labels",
       "type": "symbol",
-      "source": "base",
-      "source-layer": "road",
+      "source": "basemap",
+      "source-layer": "transportation_name",
       "minzoom": 14,
       "filter": [
         "all",
@@ -777,10 +786,11 @@
           [
             "literal",
             [
-              "trunk",
-              "primary",
-              "secondary",
-              "tertiary"
+            "motorway",
+            "trunk",
+            "primary",
+            "secondary",
+            "tertiary"
             ]
           ]
         ]
@@ -810,7 +820,7 @@
     {
       "id": "place-labels",
       "type": "symbol",
-      "source": "base",
+      "source": "basemap",
       "source-layer": "place",
       "minzoom": 8,
       "filter": [
@@ -862,7 +872,7 @@
     {
       "id": "place-labels-minor",
       "type": "symbol",
-      "source": "base",
+      "source": "basemap",
       "source-layer": "place",
       "minzoom": 12,
       "filter": [
@@ -912,8 +922,8 @@
     {
       "id": "peak-dots",
       "type": "circle",
-      "source": "base",
-      "source-layer": "peak",
+      "source": "basemap",
+      "source-layer": "mountain_peak",
       "minzoom": 10,
       "paint": {
         "circle-color": "#7C7E7A",
@@ -940,8 +950,8 @@
     {
       "id": "peak-labels",
       "type": "symbol",
-      "source": "base",
-      "source-layer": "peak",
+      "source": "basemap",
+      "source-layer": "mountain_peak",
       "minzoom": 12,
       "filter": [
         "has",
@@ -1020,7 +1030,7 @@
     {
       "id": "trail-direction-arrows",
       "type": "symbol",
-      "source": "base",
+      "source": "osm",
       "source-layer": "trail",
       "minzoom": 12,
       "filter": [
@@ -1068,7 +1078,7 @@
     {
       "id": "water-markers",
       "type": "symbol",
-      "source": "base",
+      "source": "osm",
       "source-layer": "water_point",
       "minzoom": 12,
       "filter": [
@@ -1104,7 +1114,7 @@
     {
       "id": "spring-markers",
       "type": "symbol",
-      "source": "base",
+      "source": "osm",
       "source-layer": "water_point",
       "minzoom": 14,
       "filter": [
@@ -1138,7 +1148,7 @@
     {
       "id": "water-labels",
       "type": "symbol",
-      "source": "base",
+      "source": "osm",
       "source-layer": "water_point",
       "minzoom": 15,
       "filter": [
@@ -1171,7 +1181,7 @@
     {
       "id": "poi-markers",
       "type": "symbol",
-      "source": "base",
+      "source": "osm",
       "source-layer": "poi",
       "minzoom": 13,
       "layout": {
@@ -1233,7 +1243,7 @@
     {
       "id": "poi-labels",
       "type": "symbol",
-      "source": "base",
+      "source": "osm",
       "source-layer": "poi",
       "minzoom": 15,
       "filter": [

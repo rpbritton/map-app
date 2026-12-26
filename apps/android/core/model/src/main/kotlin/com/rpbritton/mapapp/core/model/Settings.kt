@@ -71,7 +71,7 @@ data class AppSettings(
     )
 
     companion object {
-        const val LAYER_MIGRATION_VERSION = 2
+        const val LAYER_MIGRATION_VERSION = 3
     }
 }
 

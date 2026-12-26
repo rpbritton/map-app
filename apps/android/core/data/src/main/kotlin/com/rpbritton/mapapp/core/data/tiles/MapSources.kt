@@ -11,11 +11,16 @@ import com.rpbritton.mapapp.core.model.TileFetch
 import com.rpbritton.mapapp.core.model.TileFormat
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
@@ -32,8 +37,13 @@ class MapSourceRepository(context: Context) {
     private val appContext = context.applicationContext
     private val dir = File(appContext.filesDir, "maps")
 
-    private val _imported = MutableStateFlow(load())
+    private val _imported = MutableStateFlow<Map<String, ImportedMapFile>>(emptyMap())
     val imported: StateFlow<Map<String, ImportedMapFile>> = _imported.asStateFlow()
+
+    init {
+        migrateLegacyBaseFile()
+        _imported.value = load()
+    }
 
     fun fileFor(source: String): File? = File(dir, "$source.mbtiles").takeIf { it.isFile }
 
@@ -70,6 +80,16 @@ class MapSourceRepository(context: Context) {
         _imported.value = load()
     }
 
+    /** Earlier builds stored the custom MtbProfile archive as base.mbtiles; it is now the overlay pack. */
+    private fun migrateLegacyBaseFile() {
+        val legacy = File(dir, "base.mbtiles")
+        val target = File(dir, "${TileCatalog.SOURCE_OSM}.mbtiles")
+        if (!legacy.isFile || target.isFile) return
+        if (!legacy.renameTo(target)) {
+            runCatching { legacy.copyTo(target, overwrite = true); legacy.delete() }
+        }
+    }
+
     private fun load(): Map<String, ImportedMapFile> = TileCatalog.coreSources.mapNotNull { source ->
         val file = File(dir, "$source.mbtiles").takeIf { it.isFile } ?: return@mapNotNull null
         source to ImportedMapFile(source, file, file.length(), file.lastModified())
@@ -95,6 +115,8 @@ class MapSourceResolver(
     private val repository: MapSourceRepository,
     private val http: OkHttpClient = OkHttpClient.Builder().followRedirects(true).build(),
 ) {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val tileJsonTemplates = ConcurrentHashMap<String, String>()
     private data class Snapshot(
         val theme: MapThemeConfig,
         val imported: Map<String, ImportedMapFile>,
@@ -122,26 +144,28 @@ class MapSourceResolver(
         }
     }
 
-    /** Returns null when the source has no remote/imported override and should use bundled demo tiles. */
+    /** Returns null when the source has no imported/remote override and should use bundled demo tiles. */
     suspend fun fetch(source: String, coord: TileCoord): TileFetch? {
         val snap = snapshot
+        snap.imported[source]?.let { imported -> return fetchMbtiles(source, imported, coord) }
         val url = when (source) {
-            TileCatalog.SOURCE_BASE -> snap.theme.baseUrl
+            TileCatalog.SOURCE_BASEMAP -> snap.theme.basemapUrl
+            TileCatalog.SOURCE_OSM -> snap.theme.overlayUrl
             TileCatalog.SOURCE_TERRAIN -> snap.theme.terrainUrl
             TileCatalog.SOURCE_CONTOURS -> snap.theme.contoursUrl
             else -> null
         }?.takeIf { it.isNotBlank() }
-        if (url != null) return fetchRemote(source, url, coord)
-        val imported = snap.imported[source] ?: return null
-        return fetchMbtiles(source, imported, coord)
+        if (url == null) return null
+        return fetchRemote(source, url, coord)
     }
 
     private suspend fun fetchRemote(source: String, urlTemplate: String, coord: TileCoord): TileFetch = withContext(Dispatchers.IO) {
-        val url = urlTemplate
-            .replace("{z}", coord.z.toString())
-            .replace("{x}", coord.x.toString())
-            .replace("{y}", coord.y.toString())
         try {
+            val template = resolveTemplate(urlTemplate)
+            val url = template
+                .replace("{z}", coord.z.toString())
+                .replace("{x}", coord.x.toString())
+                .replace("{y}", coord.y.toString())
             val request = Request.Builder()
                 .url(url)
                 .header("User-Agent", "map-app")
@@ -155,11 +179,12 @@ class MapSourceResolver(
                         val bytes = body.bytes()
                         if (bytes.isEmpty()) return@use TileFetch.NotFound
                         val contentType = response.header("Content-Type").orEmpty().lowercase()
+                        val isVector = source == TileCatalog.SOURCE_BASEMAP || source == TileCatalog.SOURCE_OSM
                         val format = when {
                             "protobuf" in contentType -> TileFormat.MVT
                             "jpeg" in contentType || "jpg" in contentType -> TileFormat.JPEG
                             "png" in contentType -> TileFormat.PNG
-                            source == TileCatalog.SOURCE_BASE -> TileFormat.MVT
+                            isVector -> TileFormat.MVT
                             else -> TileFormat.PNG
                         }
                         TileFetch.Data(
@@ -174,6 +199,34 @@ class MapSourceResolver(
             }
         } catch (e: Exception) {
             TileFetch.Failure("Map source request failed: ${e.message}")
+        }
+    }
+
+    /**
+     * Resolves a profile map URL. XYZ templates pass through; URLs without placeholders are
+     * fetched as TileJSON and their first tile template is cached in memory.
+     */
+    private fun resolveTemplate(url: String): String {
+        if (url.contains("{z}") && url.contains("{x}") && url.contains("{y}")) return url
+        if ('{' in url) error("Map source URL has incomplete XYZ placeholders")
+        tileJsonTemplates[url]?.let { return it }
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "map-app")
+            .header("Accept", "application/json")
+            .build()
+        http.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "TileJSON HTTP ${response.code}" }
+            val body = response.body?.string() ?: error("Empty TileJSON response")
+            val tiles = json.parseToJsonElement(body).jsonObject["tiles"]?.jsonArray
+                ?: error("TileJSON has no tiles")
+            val template = tiles.firstOrNull()?.jsonPrimitive?.content
+                ?: error("TileJSON has an empty tiles list")
+            check(template.contains("{z}") && template.contains("{x}") && template.contains("{y}")) {
+                "TileJSON tile template is incomplete"
+            }
+            tileJsonTemplates[url] = template
+            return template
         }
     }
 
@@ -226,7 +279,8 @@ class MapSourceResolver(
     companion object {
         fun computeRevision(theme: MapThemeConfig, imported: Map<String, ImportedMapFile>): String {
             val payload = buildString {
-                append(theme.baseUrl.orEmpty()).append('|')
+                append(theme.basemapUrl.orEmpty()).append('|')
+                append(theme.overlayUrl.orEmpty()).append('|')
                 append(theme.terrainUrl.orEmpty()).append('|')
                 append(theme.contoursUrl.orEmpty())
                 for (entry in imported.toSortedMap().entries) {

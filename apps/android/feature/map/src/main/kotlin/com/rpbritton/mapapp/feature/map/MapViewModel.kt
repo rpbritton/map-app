@@ -293,7 +293,7 @@ class MapViewModel(
         layers + MapLayerInstance(
             id = id,
             title = MapLayerTypes.defaultTitle(kind, layers),
-            enabled = kind == MapLayerKind.TOPO || kind == MapLayerKind.TRAILS || kind == MapLayerKind.ROUTE,
+            enabled = kind == MapLayerKind.BASEMAP || kind == MapLayerKind.TRAILS || kind == MapLayerKind.ROUTE,
             config = config,
         )
     }

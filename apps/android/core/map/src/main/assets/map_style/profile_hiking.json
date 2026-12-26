@@ -3,7 +3,7 @@
     {
       "id": "trail-casing",
       "type": "line",
-      "source": "base",
+      "source": "osm",
       "source-layer": "trail",
       "minzoom": 11,
       "layout": {
@@ -26,7 +26,7 @@
     {
       "id": "trail-line",
       "type": "line",
-      "source": "base",
+      "source": "osm",
       "source-layer": "trail",
       "minzoom": 11,
       "layout": {
@@ -51,7 +51,7 @@
     {
       "id": "trail-labels",
       "type": "symbol",
-      "source": "base",
+      "source": "osm",
       "source-layer": "trail",
       "minzoom": 14,
       "filter": [

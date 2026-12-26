@@ -13,7 +13,11 @@ enum class OfflineState(val label: String) {
 
 /** Offline zoom ranges and source ids, shared by the downloader, estimator and UI. */
 object TileCatalog {
-    const val SOURCE_BASE = "base"
+    /** OpenMapTiles-compatible basemap (OpenFreeMap by default). */
+    const val SOURCE_BASEMAP = "basemap"
+
+    /** Custom OSM overlay pack supplying trail, POI and water_point layers. */
+    const val SOURCE_OSM = "osm"
     const val SOURCE_TERRAIN = "dem"
     const val SOURCE_CONTOURS = "contours"
     const val SOURCE_OVERLAY_PREFIX = "overlay"
@@ -49,18 +53,20 @@ object TileCatalog {
     fun isOverlay(source: String): Boolean = source.startsWith("$SOURCE_OVERLAY_PREFIX:")
 
     /** Sources always cached for a corridor (extra sources such as overlay are additive). */
-    val coreSources: List<String> = listOf(SOURCE_BASE, SOURCE_TERRAIN, SOURCE_CONTOURS)
+    val coreSources: List<String> = listOf(SOURCE_BASEMAP, SOURCE_OSM, SOURCE_TERRAIN, SOURCE_CONTOURS)
 
     /** Zoom ranges fetched when a route is toggled offline. */
     val offlineZoomRanges: Map<String, IntRange> = mapOf(
-        SOURCE_BASE to 10..15,
+        SOURCE_BASEMAP to 10..14,
+        SOURCE_OSM to 10..15,
         SOURCE_TERRAIN to 9..13,
         SOURCE_CONTOURS to 11..14,
     )
 
     /** Typical bytes per tile used only for the pre-download size estimate. */
     val estimatedTileBytes: Map<String, Int> = mapOf(
-        SOURCE_BASE to 7_500,
+        SOURCE_BASEMAP to 7_500,
+        SOURCE_OSM to 7_500,
         SOURCE_TERRAIN to 140_000,
         SOURCE_CONTOURS to 35_000,
     )
