@@ -66,6 +66,7 @@ import com.rpbritton.mapapp.core.model.layer.MapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.MapLayerTypes
+import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.feature.map.MapUiState
 import com.rpbritton.mapapp.feature.map.ProviderLoginTarget
 import kotlin.math.roundToInt
@@ -91,9 +92,12 @@ internal fun LayersSheetContent(
 ) {
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     val sharedCounts = layers.mapNotNull { layer ->
-        (layer.config as? HeatmapLayerConfig)?.let { config ->
-            heatmapAuthProviderId(config.loginUrl, config.cookieDomain)
-        }
+        val auth = when (val config = layer.config) {
+            is HeatmapLayerConfig -> config.loginUrl to config.cookieDomain
+            is SegmentsLayerConfig -> config.loginUrl to config.cookieDomain
+            else -> null
+        } ?: return@mapNotNull null
+        heatmapAuthProviderId(auth.first, auth.second)
     }.groupingBy { it }.eachCount()
 
     Column(
@@ -171,7 +175,7 @@ internal fun LayersSheetContent(
         if (state.anyAuthNeedsReconnect) {
             Spacer(Modifier.height(10.dp))
             StatusChip(
-                text = "A heatmap layer needs sign-in",
+                text = "A map layer needs sign-in",
                 icon = Icons.Rounded.Lock,
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,

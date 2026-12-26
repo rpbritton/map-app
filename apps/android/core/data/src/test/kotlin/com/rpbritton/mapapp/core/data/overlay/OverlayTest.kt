@@ -210,6 +210,22 @@ class OverlayProviderTest {
     }
 
     @Test
+    fun `segments endpoint expands bbox placeholders for live requests`() = runTest {
+        val body = """
+            {"type":"FeatureCollection","features":[
+              {"type":"Feature","properties":{"id":"near"},"geometry":{"type":"LineString","coordinates":[[9.6,47.1],[9.61,47.1]]}}
+            ]}
+        """.trimIndent()
+        server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+        val url = "http://127.0.0.1:${server.port}/segments.geojson?bbox={bbox}&west={west}"
+        val segments = GenericOverlayProvider(config(segmentsUrl = url), cookies, http)
+            .fetchSegments(GeoBounds(south = 47.0, west = 9.5, north = 47.2, east = 9.7))
+        assertThat(segments.map { it.id }).containsExactly("near")
+        assertThat(server.takeRequest().path)
+            .isEqualTo("/segments.geojson?bbox=9.500000,47.000000,9.700000,47.200000&west=9.500000")
+    }
+
+    @Test
     fun `hints endpoint is optional and auth errors propagate`() = runTest {
         assertThat(GenericOverlayProvider(config(), cookies, http).fetchSegments(GeoBounds(0.0, 0.0, 1.0, 1.0))).isEmpty()
 

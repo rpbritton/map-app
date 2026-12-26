@@ -24,6 +24,13 @@ data class HeatmapTileSourceSpec(
     val tileFormat: TileFormat = TileFormat.PNG,
 )
 
+/** True when [url] is an absolute HTTP(S) endpoint. */
+fun isValidHttpUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    return (trimmed.startsWith("http://") || trimmed.startsWith("https://")) &&
+        trimmed.substringAfter("://").substringBefore('/').isNotBlank()
+}
+
 /** True when [template] is a supported XYZ tile template (`http(s)://` or bundled `demo://`). */
 fun isValidTileUrlTemplate(template: String): Boolean =
     (template.startsWith("http://") || template.startsWith("https://") || template.startsWith("demo://")) &&

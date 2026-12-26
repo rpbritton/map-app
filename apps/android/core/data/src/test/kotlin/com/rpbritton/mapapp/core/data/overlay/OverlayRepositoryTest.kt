@@ -12,9 +12,13 @@ import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
 import com.rpbritton.mapapp.core.model.TileFetch
 import com.rpbritton.mapapp.core.model.TileFormat
+import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,6 +99,58 @@ class OverlayRepositoryTest {
         val greenline = cleaned.first { it.name == "Greenline Trail" }
         assertThat(greenline.bidirectional).isTrue()
         assertThat(cleaned.none { it.name?.startsWith("Raven DH") == true }).isTrue()
+    }
+
+    @Test
+    fun `live segments endpoint uses inline shared auth and expands bbox`() = runTest {
+        val server = MockWebServer().apply { start() }
+        try {
+            val loginUrl = "https://example.com/login"
+            val providerId = heatmapAuthProviderId(loginUrl, "example.com")!!
+            cookies.save("example.com", "session=abc")
+            repository.updateOverlay(
+                newConfigs = listOf(
+                    OverlayProviderConfig(
+                        id = providerId,
+                        name = "example.com",
+                        loginUrl = loginUrl,
+                        cookieDomain = "example.com",
+                    ),
+                ),
+                heatmaps = emptyList(),
+            )
+            val body = """
+                {"type":"FeatureCollection","features":[
+                  {"type":"Feature","properties":{"name":"Live"},"geometry":{"type":"LineString","coordinates":[[9.6,47.1],[9.61,47.1]]}}
+                ]}
+            """.trimIndent()
+            server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(body.toByteArray())))
+            val url = "http://127.0.0.1:${server.port}/segments.geojson?bbox={bbox}"
+            val segments = repository.fetchSegments(
+                bounds = GeoBounds(south = 47.0, west = 9.5, north = 47.2, east = 9.7),
+                segmentsUrl = url,
+                loginUrl = loginUrl,
+                cookieDomain = "example.com",
+            )
+            assertThat(segments.map { it.name }).containsExactly("Live")
+            val request = server.takeRequest()
+            assertThat(request.path).isEqualTo("/segments.geojson?bbox=9.500000,47.000000,9.700000,47.200000")
+            assertThat(request.getHeader("Cookie")).isEqualTo("session=abc")
+            assertThat(repository.authStates.value[providerId]).isEqualTo(OverlayAuthState.READY)
+
+            server.enqueue(MockResponse().setResponseCode(401))
+            assertThat(
+                repository.fetchSegments(
+                    bounds = GeoBounds(south = 47.0, west = 9.5, north = 47.2, east = 9.7),
+                    segmentsUrl = url,
+                    loginUrl = loginUrl,
+                    cookieDomain = "example.com",
+                ),
+            ).isEmpty()
+            assertThat(repository.authStates.value[providerId]).isEqualTo(OverlayAuthState.NEEDS_RECONNECT)
+        } finally {
+            server.shutdown()
+        }
     }
 
     @Test

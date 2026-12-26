@@ -23,10 +23,13 @@ Kotlin branching in the UI.
       `opacity`. There are no provider objects and no fixed period enum: a user can name a layer
       `weekly` and set `tile_url: "https://example.com/weekly/{z}/{x}/{y}.png"` plus
       `url_key: weekly`.
-    - `segments`: translucent gray trail-segment lines with chevrons; settings are `source: demo`,
-      `opacity`, `spacing_px`, `cleanup` and `dedupe`. The app cleans jitter/short fragments and
-      merges overlapping or opposite-direction segments (bidirectional ones render a two-way
-      chevron).
+    - `segments`: translucent gray trail-segment lines with chevrons. Leave `segments_url` blank
+      for the bundled demo GeoJSON, or set an HTTP(S) GeoJSON endpoint with optional
+      `{bbox}` / `{west}` / `{south}` / `{east}` / `{north}` placeholders; optional `login_url`
+      and `cookie_domain` share the same deduplicated session mechanism as heatmaps. Other
+      settings are `opacity`, `spacing_px`, `cleanup` and `dedupe`. The app cleans jitter/short
+      fragments and merges overlapping or opposite-direction segments (bidirectional ones render a
+      two-way chevron).
     - `route`: selected-route highlight and arrows (`opacity`, `show_arrows`); its position in
       `layers` decides whether trails draw above or below the route.
     - `arrows`: OSM one-way direction chevrons (`source: osm_oneway`), with opacity/spacing.
@@ -38,6 +41,8 @@ Kotlin branching in the UI.
 - `tile-schema.json` — vector tile layers/attributes emitted by the Planetiler profile, including
   `mtb:scale`, `mtb:scale:imba`, `sac_scale`, `oneway`, water points and POIs.
 - `segments.schema.json` — trail segment GeoJSON contract (schema only; no service names).
+  Live segment endpoints are configured per layer with `segments_url` and receive the current
+  route/viewport bounds when those placeholders are present.
 - GPX arrives via Android Open with / Share or the local picker; there is no Drive integration.
 
 Example heatmap layers sharing auth with a YAML anchor:
@@ -107,12 +112,14 @@ enable/disable and expand; duplicate and delete (with confirmation) live inside 
 
 - **Global settings**: active profile key, tile storage/cache, and profile import/export.
 - **Profile settings** (stored per profile key; edited in Map → Layer settings): custom layer stack,
-  offline corridor buffer, POI colours, route placement/opacity and inline heatmap settings
-  (`tile_url`, `url_key`, `login_url`, `cookie_domain`, `tile_format`, `color_preset`, opacity).
+  offline corridor buffer, POI colours, route placement/opacity, inline heatmap settings
+  (`tile_url`, `url_key`, `login_url`, `cookie_domain`, `tile_format`, `color_preset`, opacity)
+  and live segments settings (`segments_url`, `login_url`, `cookie_domain`, cleanup/dedupe).
   Difficulty colours are always selected automatically from the map location.
-- **Shared sign-in is automatic.** Heatmap layers with the same normalized cookie domain show one
-  shared session card (`Signed in`, `Not signed in`, `Reconnect needed`) and one Sign in /
-  Reconnect / Forget session control. Editing another layer's URL or title does not affect it.
+- **Shared sign-in is automatic.** Heatmap and segments layers with the same normalized cookie
+  domain show one shared session card (`Signed in`, `Not signed in`, `Reconnect needed`) and one
+  Sign in / Reconnect / Forget session control. Editing another layer's URL or title does not
+  affect it.
 - **Tile URLs are layer settings.** Editing a layer's `tile_url`/`url_key` changes only that
   layer's tile source/cache key.
 

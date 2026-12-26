@@ -319,6 +319,35 @@ mappings: []
     }
 
     @Test
+    fun `segments layer supports a live endpoint with shared auth fields`() {
+        val yaml = """
+            key: a
+            title: A
+            layers:
+              - id: segments
+                kind: segments
+                enabled: true
+                settings:
+                  segments_url: "https://example.com/segments.geojson?bbox={bbox}"
+                  login_url: "https://example.com/login"
+                  cookie_domain: example.com
+                  cleanup: true
+                  dedupe: false
+            legends: []
+        """.trimIndent()
+        val profile = SportProfileCatalog.parseYaml(yaml).profiles.single()
+        val config = profile.layers.single().config as SegmentsLayerConfig
+        assertThat(config.segmentsUrl).isEqualTo("https://example.com/segments.geojson?bbox={bbox}")
+        assertThat(config.loginUrl).isEqualTo("https://example.com/login")
+        assertThat(config.cookieDomain).isEqualTo("example.com")
+        assertThat(config.usesLiveSource).isTrue()
+        assertThat(config.dedupe).isFalse()
+
+        val invalid = yaml.replace("https://example.com/segments.geojson?bbox={bbox}", "ftp://example.com/segments.geojson")
+        assertThat(runCatching { SportProfileCatalog.parseYaml(invalid) }.isFailure).isTrue()
+    }
+
+    @Test
     fun `profiles yaml round trips through writer`() {
         val encoded = ProfilesYaml.encode(catalog.profiles, defaultKey = catalog.defaultKey)
         val decoded = SportProfileCatalog.parseYaml(encoded)

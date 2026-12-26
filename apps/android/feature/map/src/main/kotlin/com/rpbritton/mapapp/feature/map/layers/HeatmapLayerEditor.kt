@@ -110,8 +110,14 @@ object HeatmapLayerEditor : LayerEditor {
         Spacer(Modifier.height(8.dp))
         TileTemplateField(config = config, onConfig = onConfig)
         UrlKeyField(config = config, onConfig = onConfig)
-        LoginUrlField(config = config, onConfig = onConfig)
-        CookieDomainField(config = config, onConfig = onConfig)
+        LoginUrlField(
+            loginUrl = config.loginUrl,
+            onChange = { onConfig(config.copy(loginUrl = it)) },
+        )
+        CookieDomainField(
+            cookieDomain = config.cookieDomain,
+            onChange = { onConfig(config.copy(cookieDomain = it)) },
+        )
         Spacer(Modifier.height(8.dp))
         Text("TILE FORMAT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         PillSegmentedRow(
@@ -245,148 +251,3 @@ private fun UrlKeyField(
     )
 }
 
-@Composable
-private fun LoginUrlField(
-    config: HeatmapLayerConfig,
-    onConfig: (HeatmapLayerConfig) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    var value by remember(config.loginUrl) { mutableStateOf(config.loginUrl.orEmpty()) }
-    fun valid(text: String): Boolean =
-        text.isBlank() || text.trim().startsWith("http://") || text.trim().startsWith("https://")
-    fun commit() {
-        val next = value.trim().ifEmpty { null }
-        if (next != config.loginUrl) onConfig(config.copy(loginUrl = next))
-        focusManager.clearFocus()
-    }
-    OutlinedTextField(
-        value = value,
-        onValueChange = { value = it },
-        label = { Text("Login URL (optional)") },
-        placeholder = { Text("https://example.com/login") },
-        isError = !valid(value),
-        supportingText = { Text("Layers with the same cookie domain share one sign-in") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { commit() }),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp)
-            .onFocusChanged { state ->
-                if (!state.isFocused && valid(value)) {
-                    val next = value.trim().ifEmpty { null }
-                    if (next != config.loginUrl) onConfig(config.copy(loginUrl = next))
-                }
-            },
-    )
-}
-
-@Composable
-private fun CookieDomainField(
-    config: HeatmapLayerConfig,
-    onConfig: (HeatmapLayerConfig) -> Unit,
-) {
-    val focusManager = LocalFocusManager.current
-    var value by remember(config.cookieDomain) { mutableStateOf(config.cookieDomain.orEmpty()) }
-    fun valid(text: String): Boolean = text.isBlank() || HeatmapLayerType.COOKIE_DOMAIN_PATTERN.matches(text.trim())
-    fun commit() {
-        val next = value.trim().ifEmpty { null }
-        if (next != config.cookieDomain) onConfig(config.copy(cookieDomain = next))
-        focusManager.clearFocus()
-    }
-    OutlinedTextField(
-        value = value,
-        onValueChange = { value = it },
-        label = { Text("Cookie domain (optional)") },
-        placeholder = { Text("example.com") },
-        isError = !valid(value),
-        supportingText = { Text("Overrides the login URL host for shared session lookup") },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { commit() }),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp)
-            .onFocusChanged { state ->
-                if (!state.isFocused && valid(value)) {
-                    val next = value.trim().ifEmpty { null }
-                    if (next != config.cookieDomain) onConfig(config.copy(cookieDomain = next))
-                }
-            },
-    )
-}
-
-@Composable
-private fun LayerAuthCard(
-    domain: String,
-    loginUrl: String?,
-    authState: OverlayAuthState,
-    sharedCount: Int,
-    onLogin: () -> Unit,
-    onClearSession: () -> Unit,
-) {
-    val needsReconnect = authState == OverlayAuthState.NEEDS_RECONNECT
-    val statusText = when {
-        needsReconnect -> "Reconnect needed"
-        loginUrl == null -> "No login URL"
-        authState == OverlayAuthState.READY -> "Signed in"
-        else -> "Not signed in"
-    }
-    val statusIcon = when {
-        needsReconnect -> Icons.Rounded.Lock
-        loginUrl == null || authState == OverlayAuthState.READY -> Icons.Rounded.CheckCircle
-        else -> Icons.Rounded.Lock
-    }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(Modifier.padding(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Map, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "Shared session · $domain",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "Shared by $sharedCount heatmap layer${if (sharedCount == 1) "" else "s"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                StatusChip(
-                    text = statusText,
-                    icon = statusIcon,
-                    containerColor = if (needsReconnect) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = if (needsReconnect) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
-            if (loginUrl != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(
-                        onClick = onLogin,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(if (needsReconnect) "Reconnect" else "Sign in", style = MaterialTheme.typography.labelMedium)
-                    }
-                    TextButton(
-                        onClick = onClearSession,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text("Forget session", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-        }
-    }
-}

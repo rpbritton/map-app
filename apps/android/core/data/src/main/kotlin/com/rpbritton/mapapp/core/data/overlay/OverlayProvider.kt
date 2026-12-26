@@ -85,9 +85,10 @@ class GenericOverlayProvider(
 
     override suspend fun fetchSegments(bounds: GeoBounds): List<TrailSegment> {
         val url = config.segmentsUrl?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val expanded = expandSegmentsUrl(url, bounds)
         return withContext(Dispatchers.IO) {
             try {
-                val request = Request.Builder().url(url).applyCookie().build()
+                val request = Request.Builder().url(expanded).applyCookie().build()
                 http.newCall(request).execute().use { response ->
                     when {
                         response.code == 401 || response.code == 403 ->
@@ -119,6 +120,20 @@ class GenericOverlayProvider(
 
         /** Extracts the host from a URL template, tolerating `{z}/{x}/{y}` placeholders. */
         fun hostOf(urlTemplate: String): String = hostOfUrlTemplate(urlTemplate)
+
+        /** Expands optional bbox placeholders so a live segments endpoint can query a viewport. */
+        fun expandSegmentsUrl(url: String, bounds: GeoBounds): String {
+            val west = String.format(java.util.Locale.US, "%.6f", bounds.west)
+            val south = String.format(java.util.Locale.US, "%.6f", bounds.south)
+            val east = String.format(java.util.Locale.US, "%.6f", bounds.east)
+            val north = String.format(java.util.Locale.US, "%.6f", bounds.north)
+            return url
+                .replace("{west}", west)
+                .replace("{south}", south)
+                .replace("{east}", east)
+                .replace("{north}", north)
+                .replace("{bbox}", "$west,$south,$east,$north")
+        }
     }
 }
 

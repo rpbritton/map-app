@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,12 +127,14 @@ class MapViewModel(
                 }
         }
         viewModelScope.launch {
+            val selectedRouteId = _state.map { it.selectedRouteId }.distinctUntilChanged()
             combine(
                 routeRepository.routes,
                 settingsRepository.settings,
                 profileRepository.catalog,
-            ) { routes, settings, catalog -> Triple(routes, settings, catalog) }
-                .collectLatest { (routes, settings, catalog) ->
+                selectedRouteId,
+            ) { routes, settings, catalog, selectedId -> SegmentsInput(routes, settings, catalog, selectedId) }
+                .collectLatest { (routes, settings, catalog, selectedId) ->
                     val profile = catalog.profile(settings.activeProfileKey)
                     val config = settings.layersFor(profile)
                         .firstOrNull { it.enabled && it.config is SegmentsLayerConfig }
@@ -140,7 +144,20 @@ class MapViewModel(
                         return@collectLatest
                     }
                     val cached = routes.filter { it.hintsCached }.flatMap { overlayRepository.loadSegments(it.id) }
-                    val live = overlayRepository.fetchSegments(DEMO_BOUNDS)
+                    val liveBounds = if (config.usesLiveSource) {
+                        (routes.firstOrNull { it.id == selectedId } ?: routes.firstOrNull())
+                            ?.bounds
+                            ?.expandByKm(2.0)
+                            ?: DEMO_BOUNDS
+                    } else {
+                        DEMO_BOUNDS
+                    }
+                    val live = overlayRepository.fetchSegments(
+                        bounds = liveBounds,
+                        segmentsUrl = config.segmentsUrl,
+                        loginUrl = config.loginUrl,
+                        cookieDomain = config.cookieDomain,
+                    )
                     val cleaned = SegmentCleaner.clean(
                         segments = cached + live,
                         cleanup = config.cleanup,
@@ -150,6 +167,13 @@ class MapViewModel(
                 }
         }
     }
+
+    private data class SegmentsInput(
+        val routes: List<Route>,
+        val settings: AppSettings,
+        val catalog: SportProfileCatalog,
+        val selectedRouteId: String?,
+    )
 
     fun selectRoute(id: String?) {
         _state.update { state ->

@@ -10,6 +10,8 @@ import com.rpbritton.mapapp.core.model.OverlayProviderConfig
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileFormat
 import com.rpbritton.mapapp.core.model.TrailSegment
+import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
+import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +40,6 @@ class OverlayRepository(
     private val appContext = context.applicationContext
     private val defaultDemo = DemoOverlayProvider(appContext)
 
-    @Volatile private var segmentsProvider: OverlayProvider = defaultDemo
     @Volatile private var sources: Map<String, OverlayTileSource> = emptyMap()
 
     private val _configs = MutableStateFlow<Map<String, OverlayProviderConfig>>(emptyMap())
@@ -92,10 +93,6 @@ class OverlayRepository(
         }
 
         sources = nextSources
-        segmentsProvider = uniqueConfigs.values
-            .lastOrNull { !it.segmentsUrl.isNullOrBlank() }
-            ?.let { config -> GenericOverlayProvider(config, cookies, http) }
-            ?: defaultDemo
         _configs.value = uniqueConfigs
         _authStates.value = nextAuth
     }
@@ -143,17 +140,44 @@ class OverlayRepository(
 
     val tileSources: OverlayTileSourceProvider = OverlayTileSourceProvider { source -> sources[source] }
 
-    suspend fun fetchSegments(bounds: GeoBounds): List<TrailSegment> = try {
-        segmentsProvider.fetchSegments(bounds)
-    } catch (e: OverlayAuthException) {
-        if (segmentsProvider.id in _configs.value) markReconnectNeeded(segmentsProvider.id)
-        emptyList()
-    } catch (e: OverlayRequestException) {
-        emptyList()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Throwable) {
-        emptyList()
+    /**
+     * Fetches trail segments for [bounds]. A blank [segmentsUrl] uses the bundled demo source;
+     * an HTTP endpoint uses the inline auth settings (deduplicated with heatmap layers by cookie
+     * domain). Template placeholders `{west}/{south}/{east}/{north}/{bbox}` are expanded.
+     */
+    suspend fun fetchSegments(
+        bounds: GeoBounds,
+        segmentsUrl: String? = null,
+        loginUrl: String? = null,
+        cookieDomain: String? = null,
+    ): List<TrailSegment> {
+        val url = segmentsUrl?.trim()?.takeIf { it.isNotEmpty() }
+        val provider = if (url == null) {
+            defaultDemo
+        } else {
+            val providerId = heatmapAuthProviderId(loginUrl, cookieDomain)
+            val domain = normalizedCookieDomain(loginUrl, cookieDomain)
+            val authConfig = providerId?.let { _configs.value[it] } ?: OverlayProviderConfig(
+                id = providerId ?: TileCatalog.DIRECT_PROVIDER,
+                name = domain ?: "Direct URL",
+                loginUrl = loginUrl,
+                segmentsUrl = url,
+                cookieDomain = domain,
+            )
+            GenericOverlayProvider(authConfig.copy(segmentsUrl = url), cookies, http)
+        }
+        return try {
+            provider.fetchSegments(bounds)
+        } catch (e: OverlayAuthException) {
+            if (provider.id in _configs.value) markReconnectNeeded(provider.id)
+            emptyList()
+        } catch (e: OverlayRequestException) {
+            emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            emptyList()
+        }
     }
 
     suspend fun saveSegments(routeId: String, segments: List<TrailSegment>) = withContext(Dispatchers.IO) {

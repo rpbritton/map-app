@@ -28,6 +28,7 @@ import com.rpbritton.mapapp.core.model.OverlayProviderConfig
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
 import com.rpbritton.mapapp.core.model.layer.HeatmapLayerConfig
+import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -121,28 +122,33 @@ class DataGraph(context: Context) {
             combine(settingsRepository.settings, profileRepository.catalog) { settings, catalog ->
                 settings to catalog
             }.collect { (settings, catalog) ->
-                // YAML has no provider objects: each heatmap layer carries its own inline auth
-                // fields. Deduplicate equal cookie domains into one internal auth session so
-                // yearly/monthly/other layers share one WebView sign-in automatically.
+                // YAML has no provider objects: each heatmap/segments layer carries its own inline
+                // auth fields. Deduplicate equal cookie domains into one internal auth session so
+                // every layer sharing a domain uses one WebView sign-in and auth state.
                 val providers = LinkedHashMap<String, OverlayProviderConfig>()
                 val heatmaps = LinkedHashMap<String, HeatmapTileSourceSpec>()
                 for (profile in catalog.profiles) {
                     for (layer in settings.layersFor(profile)) {
-                        val config = layer.config as? HeatmapLayerConfig ?: continue
-                        if (config.tileUrl.isBlank()) continue
-                        val providerId = heatmapAuthProviderId(config.loginUrl, config.cookieDomain)
-                        val domain = normalizedCookieDomain(config.loginUrl, config.cookieDomain)
+                        val auth = when (val config = layer.config) {
+                            is HeatmapLayerConfig -> if (config.tileUrl.isBlank()) null else config.loginUrl to config.cookieDomain
+                            is SegmentsLayerConfig -> if (config.segmentsUrl.isNullOrBlank()) null else config.loginUrl to config.cookieDomain
+                            else -> null
+                        } ?: continue
+                        val (loginUrl, cookieDomain) = auth
+                        val providerId = heatmapAuthProviderId(loginUrl, cookieDomain)
+                        val domain = normalizedCookieDomain(loginUrl, cookieDomain)
                         if (providerId != null && domain != null) {
                             val existing = providers[providerId]
                             providers[providerId] = OverlayProviderConfig(
                                 id = providerId,
                                 name = domain,
-                                loginUrl = existing?.loginUrl ?: config.loginUrl,
+                                loginUrl = existing?.loginUrl ?: loginUrl,
                                 cookieDomain = domain,
                             )
                         }
-                        val spec = HeatmapTileSourceSpec(providerId, config.urlKey, config.tileUrl, config.tileFormat)
-                        heatmaps[TileCatalog.overlaySource(providerId, config.urlKey, config.tileUrl)] = spec
+                        val heatmap = layer.config as? HeatmapLayerConfig ?: continue
+                        val spec = HeatmapTileSourceSpec(providerId, heatmap.urlKey, heatmap.tileUrl, heatmap.tileFormat)
+                        heatmaps[TileCatalog.overlaySource(providerId, heatmap.urlKey, heatmap.tileUrl)] = spec
                     }
                 }
                 overlayRepository.updateOverlay(providers.values.toList(), heatmaps.values.toList())
