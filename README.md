@@ -157,9 +157,9 @@ git tag v0.3.0
 git push origin v0.3.0
 ```
 
-The workflow builds/tests the signed release APK, verifies the signature with `apksigner`, and
-publishes `map-app-<tag>.apk` plus its SHA-256 to a GitHub Release. Version name comes from the
-tag; `versionCode` is `1000 +` the workflow run number.
+ The workflow builds/tests the signed release APK, verifies the signature with `apksigner`, and
+ publishes `map-app-<tag>.apk` plus its SHA-256 to a GitHub Release. Version name comes from the
+ tag; `versionCode` is `1000 +` the commit count of the tagged revision.
 
 - Unit tests cover model/map/data: profile parsing/anchors, profile YAML replacement, map source
   resolution/revision and imported data, generic raster URL-derived cache keys, POI colours,

@@ -38,18 +38,23 @@ jobs:
       - name: Set version
         run: |
           VERSION_NAME="${RELEASE_TAG#v}"
-          VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))
+          VERSION_CODE=$((1000 + $(git rev-list --count HEAD)))
           echo "MAPAPP_VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "MAPAPP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
 
       - name: Decode release keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          test -n "$ANDROID_KEYSTORE_BASE64" || {
-            echo "Missing ANDROID_KEYSTORE_BASE64 secret" >&2
-            exit 1
-          }
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            test -n "${!name:-}" || {
+              echo "Missing $name secret" >&2
+              exit 1
+            }
+          done
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           echo "MAPAPP_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
@@ -67,7 +72,9 @@ jobs:
 
       - name: Verify signature
         run: |
-          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          BUILD_TOOLS="$(ls -1 "${ANDROID_HOME}/build-tools" | sort -V | tail -1)"
+          APKSIGNER="${ANDROID_HOME}/build-tools/${BUILD_TOOLS}/apksigner"
+          test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "dist/map-app-${RELEASE_TAG}.apk"
 
       - name: Publish GitHub release
