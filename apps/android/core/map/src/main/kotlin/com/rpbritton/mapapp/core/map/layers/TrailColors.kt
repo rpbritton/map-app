@@ -32,6 +32,19 @@ object TrailColorTokens {
         is JsonArray -> JsonArray(element.map { resolve(it, profile, mapping, labels) })
     }
 
+    /**
+     * Maps the profile legend attribute names (`mtb_scale`, `imba`, `sac`, `class`) to the
+     * Sourdough `highways` fields that carry them. Keeping this mapping here means profile
+     * legends and difficulty mappings remain source-agnostic.
+     */
+    private fun sourceField(attribute: String): String = when (attribute) {
+        "mtb_scale" -> "mtb:scale"
+        "imba" -> "mtb:scale:imba"
+        "sac" -> "sac_scale"
+        "class" -> "highway"
+        else -> attribute
+    }
+
     private fun colorExpression(profile: SportProfile, mapping: DifficultyMapping, labels: Boolean): JsonElement {
         val attributes = profile.legends
             .map { it.attribute }
@@ -42,9 +55,24 @@ object TrailColorTokens {
         val neutral = if (labels) profile.mapTheme.trailNeutralLabelColor else profile.mapTheme.trailNeutralColor
         val classLegend = profile.legends.firstOrNull { it.attribute == "class" }
 
+        fun get(attribute: String): JsonElement = buildJsonArray {
+            add(JsonPrimitive("get"))
+            add(JsonPrimitive(sourceField(attribute)))
+        }
+
+        fun attributeValue(attribute: String): JsonElement = if (attribute == "mtb_scale" || attribute == "imba") {
+            buildJsonArray {
+                add(JsonPrimitive("to-number"))
+                add(get(attribute))
+                add(JsonPrimitive(-1))
+            }
+        } else {
+            get(attribute)
+        }
+
         fun classFallback(): JsonElement = buildJsonArray {
             add(JsonPrimitive("match"))
-            add(buildJsonArray { add(JsonPrimitive("get")); add(JsonPrimitive("class")) })
+            add(get("class"))
             add(JsonPrimitive("track"))
             add(JsonPrimitive(accessColor))
             add(JsonPrimitive(neutral))
@@ -59,7 +87,7 @@ object TrailColorTokens {
             val numeric = attribute == "mtb_scale" || attribute == "imba"
             val match = buildJsonArray {
                 add(JsonPrimitive("match"))
-                add(buildJsonArray { add(JsonPrimitive("get")); add(JsonPrimitive(attribute)) })
+                add(attributeValue(attribute))
                 for ((raw, classKey) in grades) {
                     val color = mapping.classesByKey[classKey]?.colorHex ?: continue
                     add(if (numeric) raw.toIntOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(raw) else JsonPrimitive(raw))
@@ -69,7 +97,7 @@ object TrailColorTokens {
             }
             return buildJsonArray {
                 add(JsonPrimitive("case"))
-                add(buildJsonArray { add(JsonPrimitive("has")); add(JsonPrimitive(attribute)) })
+                add(buildJsonArray { add(JsonPrimitive("has")); add(JsonPrimitive(sourceField(attribute))) })
                 add(match)
                 add(next)
             }
@@ -77,7 +105,7 @@ object TrailColorTokens {
         if (classLegend != null) {
             return buildJsonArray {
                 add(JsonPrimitive("match"))
-                add(buildJsonArray { add(JsonPrimitive("get")); add(JsonPrimitive("class")) })
+                add(get("class"))
                 for (grade in classLegend.grades) {
                     val value = grade.value ?: grade.label.lowercase().replace(' ', '_')
                     add(JsonPrimitive(value))
@@ -90,7 +118,7 @@ object TrailColorTokens {
             add(JsonPrimitive("case"))
             add(buildJsonArray {
                 add(JsonPrimitive("=="))
-                add(buildJsonArray { add(JsonPrimitive("get")); add(JsonPrimitive("class")) })
+                add(get("class"))
                 add(JsonPrimitive("track"))
             })
             add(JsonPrimitive(accessColor))

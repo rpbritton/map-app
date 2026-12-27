@@ -174,9 +174,8 @@ object MapStyleComposer {
         val theme = profile.mapTheme
         val attributions = mapOf(
             "basemap" to theme.basemapAttribution,
-            "osm" to theme.overlayAttribution,
+            "trails" to theme.trailsAttribution,
             "terrain" to theme.terrainAttribution,
-            "contours" to theme.contoursAttribution,
         )
         for ((source, attribution) in attributions) {
             val obj = sources[source] as? JsonObject ?: continue

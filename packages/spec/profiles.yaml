@@ -58,31 +58,34 @@ raster_presets:
       - { offset: 1.0, color: "#DF0000", alpha: 0.63 }
 
 poi_categories:
-  - { key: water, title: Water, kinds: [drinking_water, spring, tap, water_point], icon: water, color: "#0F7FA8" }
+  - { key: water, title: Water, kinds: [drinking_water], icon: water, color: "#0F7FA8" }
   - { key: spring, title: Spring, kinds: [spring], icon: spring, color: "#14A3B8" }
   - { key: parking, title: Parking, kinds: [parking], icon: parking, color: "#262A2E" }
   - { key: viewpoint, title: Viewpoint, kinds: [viewpoint], icon: viewpoint, color: "#40566A" }
   - { key: shelter, title: Shelter, kinds: [shelter], icon: shelter, color: "#6C4D38" }
-  - { key: hut, title: Hut, kinds: [hut], icon: hut, color: "#6C4D38" }
-  - { key: picnic, title: Picnic, kinds: [picnic], icon: picnic, color: "#6C4D38" }
-  - { key: camp, title: Camp, kinds: [camp], icon: camp, color: "#2E6A3C" }
-  - { key: bike_repair, title: Bike repair, kinds: [bike_repair], icon: bike_repair, color: "#2E8B57" }
+  - { key: hut, title: Hut, kinds: [alpine_hut, wilderness_hut], icon: hut, color: "#6C4D38" }
+  - { key: picnic, title: Picnic, kinds: [picnic_site], icon: picnic, color: "#6C4D38" }
+  - { key: camp, title: Camp, kinds: [camp_site], icon: camp, color: "#2E6A3C" }
+  - { key: bike_repair, title: Bike repair, kinds: [bicycle_repair_station], icon: bike_repair, color: "#2E8B57" }
 
 profiles:
   - key: mtb
     title: Mountain bike
     tagline: Trail difficulty, flow & water
     icon: bike
-    map_hint: "Trails are coloured by STS (mtb:scale) and IMBA grades, falling back to SAC hiking grades where MTB tags are missing; water sources are highlighted."
+    map_hint: "Trails come from OSM US Sourdough and are coloured by STS (mtb:scale), IMBA (mtb:scale:imba) and SAC (sac_scale); drinking water is highlighted."
+    map:
+      basemap_attribution: "© OpenMapTiles © OpenStreetMap contributors"
+      terrain_url: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
     layers:
       - id: basemap
         kind: basemap
-        title: OpenFreeMap
+        title: Basemap
         enabled: true
         settings:
+          tile_url: "https://tiles.openfreemap.org/planet"
           hillshade: true
-          contours: true
           labels: true
 
       - id: strava-yearly
@@ -120,6 +123,7 @@ profiles:
         title: MTB trails
         enabled: true
         settings:
+          tile_url: "https://tiles.openstreetmap.us/vector/sourdough.json"
           style_asset: map_style/profile_mtb.json
           show_labels: true
 
@@ -128,7 +132,6 @@ profiles:
         title: OSM one-way arrows
         enabled: true
         settings:
-          source: osm_oneway
           opacity: 0.62
 
       - id: water-sources
@@ -177,15 +180,18 @@ profiles:
     tagline: SAC grades, paths & water
     icon: hike
     map_hint: "Trails are coloured by SAC hiking grade (T1–T6); paths and water sources stay prominent."
+    map:
+      basemap_attribution: "© OpenMapTiles © OpenStreetMap contributors"
+      terrain_url: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
     layers:
       - id: basemap
         kind: basemap
-        title: OpenFreeMap
+        title: Basemap
         enabled: true
         settings:
+          tile_url: "https://tiles.openfreemap.org/planet"
           hillshade: true
-          contours: true
           labels: true
 
       - id: strava-yearly
@@ -223,6 +229,7 @@ profiles:
         title: Hiking trails
         enabled: true
         settings:
+          tile_url: "https://tiles.openstreetmap.us/vector/sourdough.json"
           style_asset: map_style/profile_hiking.json
           show_labels: true
 
@@ -231,7 +238,6 @@ profiles:
         title: OSM one-way arrows
         enabled: true
         settings:
-          source: osm_oneway
           opacity: 0.62
 
       - id: water-sources
@@ -263,15 +269,17 @@ profiles:
     map:
       trail_neutral_color: "#A9A296"
       trail_neutral_label_color: "#5F5A52"
+      basemap_attribution: "© OpenMapTiles © OpenStreetMap contributors"
+      terrain_url: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 
     layers:
       - id: basemap
         kind: basemap
-        title: OpenFreeMap
+        title: Basemap
         enabled: true
         settings:
+          tile_url: "https://tiles.openfreemap.org/planet"
           hillshade: true
-          contours: true
           labels: true
 
       - id: strava-yearly
@@ -309,6 +317,7 @@ profiles:
         title: Gravel trails
         enabled: true
         settings:
+          tile_url: "https://tiles.openstreetmap.us/vector/sourdough.json"
           style_asset: map_style/profile_gravel.json
           show_labels: true
 
@@ -317,7 +326,6 @@ profiles:
         title: OSM one-way arrows
         enabled: true
         settings:
-          source: osm_oneway
           opacity: 0.62
 
       - id: water-sources

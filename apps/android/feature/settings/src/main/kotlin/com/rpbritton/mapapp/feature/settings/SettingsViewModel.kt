@@ -1,16 +1,14 @@
 package com.rpbritton.mapapp.feature.settings
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.rpbritton.mapapp.core.data.backup.BackupRepository
 import com.rpbritton.mapapp.core.data.profile.ProfileRepository
 import com.rpbritton.mapapp.core.data.route.RouteRepository
 import com.rpbritton.mapapp.core.data.settings.SettingsRepository
-import com.rpbritton.mapapp.core.data.tiles.ImportedMapFile
-import com.rpbritton.mapapp.core.data.tiles.MapSourceRepository
 import com.rpbritton.mapapp.core.data.tiles.TileStore
 import com.rpbritton.mapapp.core.model.AppSettings
 import com.rpbritton.mapapp.core.model.Route
@@ -30,7 +28,6 @@ data class SettingsUiState(
     val importedKeys: Set<String> = emptySet(),
     val tileStats: TileStoreStats = TileStoreStats(0, 0, 0, 0),
     val routes: List<Route> = emptyList(),
-    val mapSources: Map<String, ImportedMapFile> = emptyMap(),
     val message: String? = null,
 )
 
@@ -40,8 +37,7 @@ class SettingsViewModel(
     private val profileRepository: ProfileRepository,
     private val tileStore: TileStore,
     private val routeRepository: RouteRepository,
-    private val sampleImporter: suspend () -> Int,
-    private val mapSourceRepository: MapSourceRepository,
+    private val backupRepository: BackupRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -71,11 +67,6 @@ class SettingsViewModel(
         viewModelScope.launch {
             routeRepository.routes.collect { routes ->
                 _state.update { it.copy(routes = routes) }
-            }
-        }
-        viewModelScope.launch {
-            mapSourceRepository.imported.collect { imported ->
-                _state.update { it.copy(mapSources = imported) }
             }
         }
         refreshStats()
@@ -129,39 +120,6 @@ class SettingsViewModel(
         }
     }
 
-    fun importMapData(source: String, uri: Uri) {
-        viewModelScope.launch {
-            mapSourceRepository.importMbtiles(source, uri)
-                .onSuccess { imported ->
-                    refreshStats()
-                    _state.update { state -> state.copy(message = "Imported ${imported.file.name}") }
-                }
-                .onFailure { error ->
-                    _state.update { it.copy(message = "Map import failed: ${error.message ?: "invalid MBTiles"}") }
-                }
-        }
-    }
-
-    fun removeMapData(source: String) {
-        viewModelScope.launch {
-            val removed = mapSourceRepository.removeMbtiles(source)
-            refreshStats()
-            _state.update { it.copy(message = if (removed) "Removed imported map data" else "No imported map data") }
-        }
-    }
-
-    fun importSampleRoutes() {
-        viewModelScope.launch {
-            val added = runCatching { sampleImporter() }.getOrElse { error ->
-                _state.update { it.copy(message = "Sample import failed: ${error.message ?: "unavailable"}") }
-                return@launch
-            }
-            _state.update {
-                it.copy(message = if (added > 0) "Imported $added sample routes" else "Sample routes are already imported")
-            }
-        }
-    }
-
     fun clearBrowseCache() {
         viewModelScope.launch {
             val removed = withContext(Dispatchers.IO) { tileStore.clearUnpinned() }
@@ -202,6 +160,36 @@ class SettingsViewModel(
             } else {
                 onReady("$key.yaml", yaml)
             }
+        }
+    }
+
+    /** Builds a zip backup containing profiles.yaml and all route GPX files. */
+    fun exportBackup(onReady: (fileName: String, bytes: ByteArray) -> Unit) {
+        viewModelScope.launch {
+            runCatching { backupRepository.export() }
+                .onSuccess { bytes ->
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+                        .format(java.util.Date())
+                    onReady("map-app-backup-$stamp.zip", bytes)
+                }
+                .onFailure { error ->
+                    _state.update { it.copy(message = "Backup failed: ${error.message ?: "unknown error"}") }
+                }
+        }
+    }
+
+    /** Restores routes and profiles.yaml from a backup zip without deleting existing routes. */
+    fun restoreBackup(bytes: ByteArray) {
+        viewModelScope.launch {
+            backupRepository.restore(bytes)
+                .onSuccess { result ->
+                    refreshStats()
+                    val profiles = if (result.profilesRestored) " and profiles.yaml" else ""
+                    _state.update { it.copy(message = "Restored ${result.routesRestored} route(s)$profiles") }
+                }
+                .onFailure { error ->
+                    _state.update { it.copy(message = "Restore failed: ${error.message ?: "invalid backup"}") }
+                }
         }
     }
 
@@ -251,8 +239,7 @@ class SettingsViewModel(
             profileRepository: ProfileRepository,
             tileStore: TileStore,
             routeRepository: RouteRepository,
-            sampleImporter: suspend () -> Int,
-            mapSourceRepository: MapSourceRepository,
+            backupRepository: BackupRepository,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 SettingsViewModel(
@@ -260,8 +247,7 @@ class SettingsViewModel(
                     profileRepository,
                     tileStore,
                     routeRepository,
-                    sampleImporter,
-                    mapSourceRepository,
+                    backupRepository,
                 )
             }
         }

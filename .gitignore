@@ -9,3 +9,6 @@ captures/
 tools/tiles/work/
 __pycache__/
 *.pyc
+keystore.properties
+*.keystore
+*.jks

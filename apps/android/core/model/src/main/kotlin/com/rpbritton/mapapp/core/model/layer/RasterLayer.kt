@@ -52,7 +52,7 @@ object RasterLayerType : MapLayerType {
     override fun parse(id: String, settings: YamlMap): RasterLayerConfig {
         val tileUrl = settings.str("tile_url")
         require(isValidTileUrlTemplate(tileUrl)) {
-            "Raster layer '$id' tile_url must be http(s):// or demo:// with {z}, {x} and {y}"
+            "Raster layer '$id' tile_url must be http(s):// with {z}, {x} and {y}"
         }
         val loginUrl = settings.optStr("login_url")
         require(loginUrl == null || loginUrl.startsWith("http://") || loginUrl.startsWith("https://")) {

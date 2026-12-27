@@ -16,14 +16,14 @@
       "maxzoom": 14,
       "attribution": "© OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors"
     },
-    "osm": {
+    "trails": {
       "type": "vector",
       "tiles": [
-        "__TILES__/osm/{z}/{x}/{y}.pbf"
+        "__TILES__/trails/{z}/{x}/{y}.mvt"
       ],
-      "minzoom": 8,
+      "minzoom": 0,
       "maxzoom": 15,
-      "attribution": "© OpenStreetMap contributors"
+      "attribution": "Tiles by OSM US · © OpenStreetMap contributors"
     },
     "terrain": {
       "type": "raster-dem",
@@ -34,15 +34,6 @@
       "maxzoom": 13,
       "tileSize": 256,
       "encoding": "terrarium"
-    },
-    "contours": {
-      "type": "raster",
-      "tiles": [
-        "__TILES__/contours/{z}/{x}/{y}.png"
-      ],
-      "minzoom": 11,
-      "maxzoom": 14,
-      "tileSize": 256
     },
     "routes": {
       "type": "geojson",
@@ -202,16 +193,6 @@
           "#ECEDEB"
         ],
         "fill-opacity": 0.65
-      }
-    },
-    {
-      "id": "contours-raster",
-      "type": "raster",
-      "source": "contours",
-      "minzoom": 11,
-      "paint": {
-        "raster-opacity": 0.36,
-        "raster-fade-duration": 0
       }
     },
     {
@@ -1030,8 +1011,8 @@
     {
       "id": "trail-direction-arrows",
       "type": "symbol",
-      "source": "osm",
-      "source-layer": "trail",
+      "source": "basemap",
+      "source-layer": "transportation",
       "minzoom": 12,
       "filter": [
         "all",
@@ -1078,14 +1059,14 @@
     {
       "id": "water-markers",
       "type": "symbol",
-      "source": "osm",
-      "source-layer": "water_point",
+      "source": "basemap",
+      "source-layer": "poi",
       "minzoom": 12,
       "filter": [
         "!=",
         [
           "get",
-          "kind"
+          "subclass"
         ],
         "spring"
       ],
@@ -1114,14 +1095,14 @@
     {
       "id": "spring-markers",
       "type": "symbol",
-      "source": "osm",
-      "source-layer": "water_point",
+      "source": "basemap",
+      "source-layer": "poi",
       "minzoom": 14,
       "filter": [
         "==",
         [
           "get",
-          "kind"
+          "subclass"
         ],
         "spring"
       ],
@@ -1148,8 +1129,8 @@
     {
       "id": "water-labels",
       "type": "symbol",
-      "source": "osm",
-      "source-layer": "water_point",
+      "source": "basemap",
+      "source-layer": "poi",
       "minzoom": 15,
       "filter": [
         "has",
@@ -1181,7 +1162,7 @@
     {
       "id": "poi-markers",
       "type": "symbol",
-      "source": "osm",
+      "source": "basemap",
       "source-layer": "poi",
       "minzoom": 13,
       "layout": {
@@ -1189,7 +1170,7 @@
           "match",
           [
             "get",
-            "kind"
+            "subclass"
           ],
           "parking",
           "marker-parking",
@@ -1228,7 +1209,7 @@
           "match",
           [
             "get",
-            "kind"
+            "subclass"
           ],
           "parking",
           0,
@@ -1243,7 +1224,7 @@
     {
       "id": "poi-labels",
       "type": "symbol",
-      "source": "osm",
+      "source": "basemap",
       "source-layer": "poi",
       "minzoom": 15,
       "filter": [
@@ -1256,7 +1237,7 @@
           "!=",
           [
             "get",
-            "kind"
+            "subclass"
           ],
           "parking"
         ]

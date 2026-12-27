@@ -1,11 +1,6 @@
 package com.rpbritton.mapapp.core.data.tiles
 
-import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.net.Uri
-import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.rpbritton.mapapp.core.model.MapThemeConfig
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
 import com.rpbritton.mapapp.core.model.TileFetch
@@ -18,45 +13,31 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 
-@RunWith(RobolectricTestRunner::class)
 class MapSourcesTest {
-    private lateinit var context: Context
     private lateinit var server: MockWebServer
-    private lateinit var repository: MapSourceRepository
     private lateinit var resolver: MapSourceResolver
 
     @Before
     fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
-        java.io.File(context.filesDir, "maps/basemap.mbtiles").delete()
-        java.io.File(context.filesDir, "maps/osm.mbtiles").delete()
-        java.io.File(context.filesDir, "maps/base.mbtiles").delete()
         server = MockWebServer().apply { start() }
-        repository = MapSourceRepository(context)
-        resolver = MapSourceResolver(repository, OkHttpClient())
+        resolver = MapSourceResolver(OkHttpClient())
     }
 
     @After
     fun tearDown() {
         server.shutdown()
-        java.io.File(context.filesDir, "maps/basemap.mbtiles").delete()
-        java.io.File(context.filesDir, "maps/osm.mbtiles").delete()
-        java.io.File(context.filesDir, "maps/base.mbtiles").delete()
     }
 
     @Test
     fun `remote profile URL templates are fetched with expected format`() = runTest {
-        val theme = MapThemeConfig(
+        resolver.update(
             basemapUrl = "http://127.0.0.1:${server.port}/basemap/{z}/{x}/{y}.pbf",
-            overlayUrl = "http://127.0.0.1:${server.port}/osm/{z}/{x}/{y}.pbf",
+            trailsUrl = "http://127.0.0.1:${server.port}/trails/{z}/{x}/{y}.mvt",
             terrainUrl = "http://127.0.0.1:${server.port}/dem/{z}/{x}/{y}.png",
         )
-        resolver.update(theme, emptyMap())
         server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "application/x-protobuf").setBody(Buffer().write(byteArrayOf(1, 2, 3))))
-        server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "application/x-protobuf").setBody(Buffer().write(byteArrayOf(6, 7, 8))))
+        server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "application/vnd.mapbox-vector-tile").setBody(Buffer().write(byteArrayOf(6, 7))))
         server.enqueue(MockResponse().setResponseCode(200).setHeader("Content-Type", "image/png").setBody(Buffer().write(byteArrayOf(4, 5))))
 
         val basemap = resolver.fetch(TileCatalog.SOURCE_BASEMAP, TileCoord(3, 1, 2))
@@ -66,43 +47,25 @@ class MapSourcesTest {
         assertThat(basemapData.bytes).isEqualTo(byteArrayOf(1, 2, 3))
         assertThat(server.takeRequest().path).isEqualTo("/basemap/3/1/2.pbf")
 
-        val overlay = resolver.fetch(TileCatalog.SOURCE_OSM, TileCoord(14, 2, 3))
-        assertThat(overlay).isInstanceOf(TileFetch.Data::class.java)
-        assertThat((overlay as TileFetch.Data).tile.bytes).isEqualTo(byteArrayOf(6, 7, 8))
-        assertThat(server.takeRequest().path).isEqualTo("/osm/14/2/3.pbf")
+        val trails = resolver.fetch(TileCatalog.SOURCE_TRAILS, TileCoord(4, 5, 6))
+        assertThat(trails).isInstanceOf(TileFetch.Data::class.java)
+        val trailsData = (trails as TileFetch.Data).tile
+        assertThat(trailsData.format).isEqualTo(TileFormat.MVT)
+        assertThat(trailsData.bytes).isEqualTo(byteArrayOf(6, 7))
+        assertThat(server.takeRequest().path).isEqualTo("/trails/4/5/6.mvt")
 
         val terrain = resolver.fetch(TileCatalog.SOURCE_TERRAIN, TileCoord(2, 3, 3))
         assertThat(terrain).isInstanceOf(TileFetch.Data::class.java)
         assertThat((terrain as TileFetch.Data).tile.format).isEqualTo(TileFormat.PNG)
         assertThat(server.takeRequest().path).isEqualTo("/dem/2/3/3.png")
-        assertThat(resolver.fetch(TileCatalog.SOURCE_CONTOURS, TileCoord(1, 0, 0))).isNull()
-    }
-
-    @Test
-    fun `imported mbtiles replaces the bundled core source`() = runTest {
-        val sourceFile = java.io.File(context.cacheDir, "region-base.mbtiles").apply { delete() }
-        val db = SQLiteDatabase.openOrCreateDatabase(sourceFile, null)
-        db.execSQL("CREATE TABLE metadata (name TEXT, value TEXT)")
-        db.execSQL("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)")
-        db.execSQL("INSERT INTO metadata VALUES ('format', 'pbf')")
-        db.execSQL("INSERT INTO tiles VALUES (1, 0, 1, ?)", arrayOf<Any>(byteArrayOf(9, 8, 7)))
-        db.close()
-
-        val imported = repository.importMbtiles(TileCatalog.SOURCE_OSM, Uri.fromFile(sourceFile)).getOrThrow()
-        assertThat(imported.file.isFile).isTrue()
-        resolver.update(MapThemeConfig(), repository.imported.value)
-        val fetched = resolver.fetch(TileCatalog.SOURCE_OSM, TileCoord(1, 0, 0))
-        assertThat(fetched).isInstanceOf(TileFetch.Data::class.java)
-        val tile = (fetched as TileFetch.Data).tile
-        assertThat(tile.format).isEqualTo(TileFormat.MVT)
-        assertThat(tile.bytes).isEqualTo(byteArrayOf(9, 8, 7))
+        assertThat(resolver.fetch("unknown", TileCoord(1, 0, 0))).isEqualTo(TileFetch.NotFound)
     }
 
     @Test
     fun `TileJSON basemap URL resolves and caches the tile template`() = runTest {
         val tileJsonUrl = "http://127.0.0.1:${server.port}/planet.json"
         val tileUrl = "http://127.0.0.1:${server.port}/planet/{z}/{x}/{y}.pbf"
-        resolver.update(MapThemeConfig(basemapUrl = tileJsonUrl), emptyMap())
+        resolver.update(basemapUrl = tileJsonUrl, trailsUrl = null, terrainUrl = null)
         server.enqueue(
             MockResponse()
                 .setResponseCode(200)
@@ -123,36 +86,27 @@ class MapSourcesTest {
     }
 
     @Test
-    fun `imported basemap MBTiles overrides the profile basemap URL`() = runTest {
-        val sourceFile = java.io.File(context.cacheDir, "region-basemap.mbtiles").apply { delete() }
-        val db = SQLiteDatabase.openOrCreateDatabase(sourceFile, null)
-        db.execSQL("CREATE TABLE metadata (name TEXT, value TEXT)")
-        db.execSQL("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB)")
-        db.execSQL("INSERT INTO metadata VALUES ('format', 'pbf')")
-        db.execSQL("INSERT INTO tiles VALUES (1, 0, 1, ?)", arrayOf<Any>(byteArrayOf(9, 8, 7)))
-        db.close()
-
-        repository.importMbtiles(TileCatalog.SOURCE_BASEMAP, Uri.fromFile(sourceFile)).getOrThrow()
-        resolver.update(MapThemeConfig(basemapUrl = "http://127.0.0.1:${server.port}/never"), repository.imported.value)
-        val fetched = resolver.fetch(TileCatalog.SOURCE_BASEMAP, TileCoord(1, 0, 0))
-        assertThat(fetched).isInstanceOf(TileFetch.Data::class.java)
-        assertThat((fetched as TileFetch.Data).tile.bytes).isEqualTo(byteArrayOf(9, 8, 7))
-        assertThat(server.requestCount).isEqualTo(0)
+    fun `basemap returns not found when no URL is configured`() = runTest {
+        resolver.update(basemapUrl = null, trailsUrl = null, terrainUrl = null)
+        assertThat(resolver.fetch(TileCatalog.SOURCE_BASEMAP, TileCoord(3, 1, 2))).isEqualTo(TileFetch.NotFound)
     }
 
     @Test
-    fun `source revision changes with remote URLs and imported files`() {
-        val theme = MapThemeConfig(basemapUrl = "https://a.example/{z}/{x}/{y}.pbf")
-        val revision = MapSourceResolver.computeRevision(theme, emptyMap())
-        val changedUrl = MapSourceResolver.computeRevision(theme.copy(basemapUrl = "https://b.example/{z}/{x}/{y}.pbf"), emptyMap())
+    fun `source revision changes with remote URLs`() {
+        val revision = MapSourceResolver.computeRevision("https://a.example/{z}/{x}/{y}.pbf", null, null)
+        val changedUrl = MapSourceResolver.computeRevision("https://b.example/{z}/{x}/{y}.pbf", null, null)
         assertThat(changedUrl).isNotEqualTo(revision)
-        val changedOverlay = MapSourceResolver.computeRevision(theme.copy(overlayUrl = "https://b.example/osm/{z}/{x}/{y}.pbf"), emptyMap())
-        assertThat(changedOverlay).isNotEqualTo(revision)
-
-        val imported = mapOf(
-            TileCatalog.SOURCE_BASEMAP to ImportedMapFile(TileCatalog.SOURCE_BASEMAP, java.io.File("basemap.mbtiles"), 100, 1),
+        val changedTrails = MapSourceResolver.computeRevision(
+            "https://a.example/{z}/{x}/{y}.pbf",
+            "https://trails.example/{z}/{x}/{y}.mvt",
+            null,
         )
-        val changedImport = MapSourceResolver.computeRevision(theme, imported)
-        assertThat(changedImport).isNotEqualTo(revision)
+        assertThat(changedTrails).isNotEqualTo(revision)
+        val changedTerrain = MapSourceResolver.computeRevision(
+            "https://a.example/{z}/{x}/{y}.pbf",
+            null,
+            "https://terrain.example/{z}/{x}/{y}.png",
+        )
+        assertThat(changedTerrain).isNotEqualTo(revision)
     }
 }

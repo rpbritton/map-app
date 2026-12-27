@@ -189,8 +189,7 @@ fun MapApp(container: DataGraph) {
                         container.profileRepository,
                         container.tileStore,
                         container.routeRepository,
-                        container::importSampleRoutes,
-                        container.mapSourceRepository,
+                        container.backupRepository,
                     ),
                 )
                 Box(Modifier.fillMaxSize().padding(padding)) {

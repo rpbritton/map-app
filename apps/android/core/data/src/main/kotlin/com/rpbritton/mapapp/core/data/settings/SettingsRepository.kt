@@ -12,7 +12,6 @@ import com.rpbritton.mapapp.core.model.AppSettings
 import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.ProfileSettings
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
-import com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
@@ -54,6 +53,8 @@ class SettingsRepository(context: Context) {
     suspend fun setLastTab(tab: String) = mutate { it.copy(lastTab = tab) }
 
     suspend fun setBrowseCacheLimitMb(mb: Int) = mutate { it.copy(browseCacheLimitMb = mb) }
+
+    suspend fun setMapSourceRevision(revision: String) = mutate { it.copy(mapSourceRevision = revision) }
 
     private suspend fun mutate(transform: (AppSettings) -> AppSettings): Unit {
         store.edit { prefs ->
@@ -125,15 +126,14 @@ class SettingsRepository(context: Context) {
             val stack = profileSettings.layerStack ?: return@mapValues profileSettings
             val usesLegacyRaster = stack.any { layer ->
                 val config = layer.config as? RasterLayerConfig ?: return@any false
-                layer.id.startsWith("heatmap-") || config.tileUrl.startsWith("demo://")
+                layer.id.startsWith("heatmap-")
             }
             if (usesLegacyRaster) {
                 return@mapValues profileSettings.copy(layerStack = null)
             }
             val active = stack.filterNot { layer ->
                 val config = layer.config
-                config is SegmentsLayerConfig ||
-                    (config is ArrowsLayerConfig && config.source != ArrowsLayerConfig.SOURCE_OSM_ONEWAY)
+                config is SegmentsLayerConfig
             }
             val migrated = active.map { layer ->
                 when (val config = layer.config) {

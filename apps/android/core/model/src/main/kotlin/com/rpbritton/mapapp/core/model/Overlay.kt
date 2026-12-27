@@ -42,9 +42,9 @@ fun isValidHttpUrl(url: String): Boolean {
         trimmed.substringAfter("://").substringBefore('/').isNotBlank()
 }
 
-/** True when [template] is a supported XYZ tile template (`http(s)://` or bundled `demo://`). */
+/** True when [template] is a supported HTTP(S) XYZ tile template. */
 fun isValidTileUrlTemplate(template: String): Boolean =
-    (template.startsWith("http://") || template.startsWith("https://") || template.startsWith("demo://")) &&
+    (template.startsWith("http://") || template.startsWith("https://")) &&
         template.contains("{z}") && template.contains("{x}") && template.contains("{y}")
 
 /** True when [url] is an HTTP(S) XYZ template or a TileJSON document URL. */

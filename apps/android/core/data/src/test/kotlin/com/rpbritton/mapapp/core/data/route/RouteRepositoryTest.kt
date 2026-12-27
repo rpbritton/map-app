@@ -198,6 +198,45 @@ class RouteRepositoryTest {
     }
 
     @Test
+    fun `backup restore preserves route name description and creation time`() = runTest {
+        val route = repository.importLocalFile(
+            fileName = "local-test.gpx",
+            bytes = gpxBytes,
+            name = "Friendly name",
+            description = "Restored description",
+            createdAtEpochMs = 123456L,
+        )
+        assertThat(route.name).isEqualTo("Friendly name")
+        assertThat(route.description).isEqualTo("Restored description")
+        assertThat(route.createdAtEpochMs).isEqualTo(123456L)
+        assertThat(route.localPath).endsWith("${route.id}.gpx")
+    }
+
+    @Test
+    fun `refreshOfflineCaches keeps routes enabled and requeues them for new sources`() = runTest {
+        val route = repository.importLocalFile("file-1.gpx", gpxBytes)
+        repository.setOffline(route.id, enabled = true)
+        val pinned = com.rpbritton.mapapp.core.model.TileKey("base", com.rpbritton.mapapp.core.model.TileCoord(14, 1, 1))
+        val browse = com.rpbritton.mapapp.core.model.TileKey("base", com.rpbritton.mapapp.core.model.TileCoord(14, 2, 2))
+        val data = com.rpbritton.mapapp.core.model.TileData(byteArrayOf(1, 2), com.rpbritton.mapapp.core.model.TileFormat.MVT)
+        store.put(pinned, data)
+        store.put(browse, data)
+        store.pin(route.id, listOf(pinned))
+        database.routeDao().setOffline(route.id, requested = true, state = OfflineState.READY.name, progress = 1f, bytes = 2, tiles = 1, error = null)
+
+        val requeued = repository.refreshOfflineCaches()
+
+        assertThat(requeued).isEqualTo(1)
+        val row = database.routeDao().get(route.id)!!
+        assertThat(row.offlineRequested).isTrue()
+        assertThat(row.offlineState).isEqualTo(OfflineState.QUEUED.name)
+        assertThat(row.offlineBytes).isEqualTo(0)
+        assertThat(scheduler.cancelled).contains(route.id)
+        assertThat(scheduler.enqueued).contains(route.id)
+        assertThat(store.stats().totalTiles).isEqualTo(0)
+    }
+
+    @Test
     fun `reconcile frees pins of non-offline routes but keeps ready routes intact`() = runTest {
         val a = repository.importLocalFile("a.gpx", GpxCodecTestSupport.gpx("Route A"))
         val b = repository.importLocalFile("b.gpx", GpxCodecTestSupport.gpx("Route B"))

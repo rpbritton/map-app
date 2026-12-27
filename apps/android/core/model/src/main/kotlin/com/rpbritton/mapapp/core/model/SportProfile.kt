@@ -224,11 +224,6 @@ class SportProfileCatalog(
 
         private fun parseMapTheme(map: YamlMap): MapThemeConfig {
             val defaults = MapThemeConfig()
-            val basemapUrl = if (map.raw.containsKey("basemap_url")) {
-                map.optStr("basemap_url")?.takeIf { it.isNotBlank() }
-            } else {
-                defaults.basemapUrl
-            }
             val basemapAttribution = if (map.raw.containsKey("basemap_attribution")) {
                 map.optStr("basemap_attribution")?.takeIf { it.isNotBlank() }
             } else {
@@ -237,16 +232,10 @@ class SportProfileCatalog(
             return MapThemeConfig(
             baseStyleAsset = map.optStr("base_style") ?: "map_style/base.json",
             spriteName = map.optStr("sprite") ?: "mapapp",
-            basemapUrl = basemapUrl,
             basemapAttribution = basemapAttribution,
-            // Legacy `base_url`/`base_attribution` pointed at the custom MtbProfile base tiles;
-            // after the basemap/overlay split those tiles are the overlay pack source.
-            overlayUrl = (map.optStr("overlay_url") ?: map.optStr("base_url"))?.takeIf { it.isNotBlank() },
-            overlayAttribution = (map.optStr("overlay_attribution") ?: map.optStr("base_attribution"))?.takeIf { it.isNotBlank() },
             terrainUrl = map.optStr("terrain_url")?.takeIf { it.isNotBlank() },
-            contoursUrl = map.optStr("contours_url")?.takeIf { it.isNotBlank() },
             terrainAttribution = map.optStr("terrain_attribution")?.takeIf { it.isNotBlank() },
-            contoursAttribution = map.optStr("contours_attribution")?.takeIf { it.isNotBlank() },
+            trailsAttribution = map.optStr("trails_attribution")?.takeIf { it.isNotBlank() },
             selectedTrailOpacity = (map.optNumber("selected_trail_opacity") ?: 0.38).toDouble(),
             selectedTrailWidthScale = (map.optNumber("selected_trail_width_scale") ?: 1.0).toDouble(),
             waypointIconOverrides = map.optMap("waypoint_icons").raw.mapValues { (_, value) -> value?.toString()?.trim().orEmpty() }
@@ -277,16 +266,13 @@ class SportProfileCatalog(
             bufferDefaultKm = map.optNumber("buffer_default_km")?.toInt() ?: 3,
             baseMinZoom = map.optNumber("base_min_zoom")?.toInt() ?: 10,
             baseMaxZoom = map.optNumber("base_max_zoom")?.toInt() ?: 14,
-            osmMinZoom = map.optNumber("osm_min_zoom")?.toInt() ?: 10,
-            osmMaxZoom = map.optNumber("osm_max_zoom")?.toInt() ?: 15,
             terrainMinZoom = map.optNumber("terrain_min_zoom")?.toInt() ?: 9,
             terrainMaxZoom = map.optNumber("terrain_max_zoom")?.toInt() ?: 13,
-            contoursMinZoom = map.optNumber("contours_min_zoom")?.toInt() ?: 11,
-            contoursMaxZoom = map.optNumber("contours_max_zoom")?.toInt() ?: 14,
+            trailsMinZoom = map.optNumber("trails_min_zoom")?.toInt() ?: 10,
+            trailsMaxZoom = map.optNumber("trails_max_zoom")?.toInt() ?: 15,
             estimatedBaseBytes = map.optNumber("estimated_base_bytes")?.toInt() ?: 7_500,
-            estimatedOsmBytes = map.optNumber("estimated_osm_bytes")?.toInt() ?: 7_500,
             estimatedTerrainBytes = map.optNumber("estimated_terrain_bytes")?.toInt() ?: 140_000,
-            estimatedContoursBytes = map.optNumber("estimated_contours_bytes")?.toInt() ?: 35_000,
+            estimatedTrailsBytes = map.optNumber("estimated_trails_bytes")?.toInt() ?: 12_000,
             estimatedOverlayBytes = map.optNumber("estimated_overlay_bytes")?.toInt() ?: 25_000,
         )
 
@@ -445,15 +431,7 @@ class SportProfileCatalog(
             val theme = profile.mapTheme
             require(theme.baseStyleAsset.isNotBlank()) { "Profile '${profile.key}' map.base_style must not be blank" }
             require(theme.spriteName.isNotBlank()) { "Profile '${profile.key}' map.sprite must not be blank" }
-            listOf("basemap_url" to theme.basemapUrl, "overlay_url" to theme.overlayUrl)
-                .forEach { (name, url) ->
-                    if (url != null) {
-                        require(isValidTileSourceUrl(url)) {
-                            "Profile '${profile.key}' map.$name must be an http(s) XYZ template or TileJSON URL"
-                        }
-                    }
-                }
-            listOf("terrain_url" to theme.terrainUrl, "contours_url" to theme.contoursUrl)
+            listOf("terrain_url" to theme.terrainUrl)
                 .forEach { (name, url) ->
                     if (url != null) {
                         require(isValidTileUrlTemplate(url)) {
@@ -507,13 +485,11 @@ class SportProfileCatalog(
             fun validRange(min: Int, max: Int, name: String) =
                 require(min in 0..22 && max in 0..22 && min <= max) { "Profile offline $name zoom range is invalid" }
             validRange(offline.baseMinZoom, offline.baseMaxZoom, "base")
-            validRange(offline.osmMinZoom, offline.osmMaxZoom, "osm")
+            validRange(offline.trailsMinZoom, offline.trailsMaxZoom, "trails")
             validRange(offline.terrainMinZoom, offline.terrainMaxZoom, "terrain")
-            validRange(offline.contoursMinZoom, offline.contoursMaxZoom, "contours")
             require(
-                offline.estimatedBaseBytes >= 0 && offline.estimatedOsmBytes >= 0 &&
-                    offline.estimatedTerrainBytes >= 0 && offline.estimatedContoursBytes >= 0 &&
-                    offline.estimatedOverlayBytes >= 0,
+                offline.estimatedBaseBytes >= 0 && offline.estimatedTerrainBytes >= 0 &&
+                    offline.estimatedTrailsBytes >= 0 && offline.estimatedOverlayBytes >= 0,
             ) {
                 "Profile offline size estimates must be non-negative"
             }

@@ -102,8 +102,6 @@ class OfflineCachePlannerTest {
               base_max_zoom: 14
               terrain_min_zoom: 7
               terrain_max_zoom: 12
-              contours_min_zoom: 10
-              contours_max_zoom: 13
               estimated_overlay_bytes: 33000
             layers:
               - id: tiles
@@ -118,6 +116,7 @@ class OfflineCachePlannerTest {
         val settings = AppSettings()
         assertThat(OfflineCachePlanner.bufferKm(settings, catalog)).isEqualTo(4)
         assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_BASEMAP]).isEqualTo(8..14)
+        assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_TRAILS]).isEqualTo(10..15)
         assertThat(OfflineCachePlanner.coreZoomRanges(catalog)[TileCatalog.SOURCE_TERRAIN]).isEqualTo(7..12)
         assertThat(OfflineCachePlanner.estimatedOverlayBytes(catalog)).isEqualTo(33_000)
         val ref = OfflineCachePlanner.overlaySources(settings, catalog).single()

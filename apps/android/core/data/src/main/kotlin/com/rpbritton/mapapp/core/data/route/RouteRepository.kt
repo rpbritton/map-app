@@ -42,9 +42,23 @@ class RouteRepository(
      * Imports a GPX file received through "Open with", Share or the system file picker. Identical
      * bytes deduplicate to one route so reopening the same file keeps its offline state and id.
      */
-    suspend fun importLocalFile(fileName: String, bytes: ByteArray): Route {
+    suspend fun importLocalFile(
+        fileName: String,
+        bytes: ByteArray,
+        name: String? = null,
+        description: String? = null,
+        createdAtEpochMs: Long? = null,
+    ): Route {
         val id = "local-${sha256(bytes).take(16)}"
-        return importBytes(id = id, fileName = fileName, bytes = bytes, kind = RouteSourceKind.LOCAL_FILE)
+        return importBytes(
+            id = id,
+            fileName = fileName,
+            bytes = bytes,
+            kind = RouteSourceKind.LOCAL_FILE,
+            name = name,
+            description = description,
+            createdAtEpochMs = createdAtEpochMs,
+        )
     }
 
     private fun sha256(bytes: ByteArray): String =
@@ -55,6 +69,9 @@ class RouteRepository(
         fileName: String,
         bytes: ByteArray,
         kind: RouteSourceKind,
+        name: String? = null,
+        description: String? = null,
+        createdAtEpochMs: Long? = null,
     ): Route = withContext(io) {
         dao.get(id)?.let { return@withContext it.toDomain() }
         val fallbackName = fileName.substringBeforeLast('.').ifBlank { "Route" }
@@ -64,14 +81,14 @@ class RouteRepository(
         target.writeBytes(bytes)
         val entity = RouteMapper.entity(
             id = id,
-            name = parsed.track.name ?: fallbackName,
-            description = parsed.track.description,
+            name = name?.trim()?.takeIf { it.isNotEmpty() } ?: parsed.track.name ?: fallbackName,
+            description = description ?: parsed.track.description,
             source = kind,
             localPath = target.path,
             bounds = parsed.bounds,
             stats = parsed.stats,
             profile = parsed.elevationProfile,
-            createdAtEpochMs = System.currentTimeMillis(),
+            createdAtEpochMs = createdAtEpochMs ?: System.currentTimeMillis(),
         )
         dao.upsert(entity)
         trackCache.put(id, parsed.track)
@@ -184,6 +201,45 @@ class RouteRepository(
     suspend fun resetMapCaches() = withContext(io) {
         clearAllOffline()
         tileStore.clearUnpinned()
+    }
+
+    /**
+     * Rebuilds offline corridors after the map source URLs change. Routes stay offline-enabled:
+     * their old pins are released and each is queued again for the new sources instead of being
+     * silently turned off. Unpinned browse tiles are dropped because they belong to old sources.
+     */
+    suspend fun refreshOfflineCaches(): Int = withContext(io) {
+        var requeued = 0
+        for (entity in dao.getAll()) {
+            val state = OfflineState.entries.firstOrNull { it.name == entity.offlineState } ?: OfflineState.NONE
+            val wasOffline = entity.offlineRequested || state == OfflineState.READY ||
+                state == OfflineState.QUEUED || state == OfflineState.DOWNLOADING
+            if (!wasOffline) {
+                if (state != OfflineState.NONE) {
+                    tileStore.releaseRoute(entity.id)
+                    overlayRepository.deleteSegments(entity.id)
+                    if (entity.hintsCached) dao.setHintsCached(entity.id, false)
+                }
+                continue
+            }
+            scheduler.cancel(entity.id)
+            tileStore.releaseRoute(entity.id)
+            overlayRepository.deleteSegments(entity.id)
+            dao.setOffline(
+                id = entity.id,
+                requested = true,
+                state = OfflineState.QUEUED.name,
+                progress = 0f,
+                bytes = 0,
+                tiles = 0,
+                error = null,
+            )
+            if (entity.hintsCached) dao.setHintsCached(entity.id, false)
+            scheduler.enqueue(entity.id)
+            requeued++
+        }
+        tileStore.clearUnpinned()
+        requeued
     }
 
     /**

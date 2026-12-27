@@ -82,18 +82,18 @@ class MapStyleComposerTest {
 
         val sources = style["sources"]!!.jsonObject
         assertThat(sources.keys).containsExactly(
-            "basemap", "osm", "terrain", "contours", "routes", "segments", "selected-trail",
+            "basemap", "trails", "terrain", "routes", "segments", "selected-trail",
             "scrub-marker", "waypoints", "user-location",
         )
         assertThat(sources["basemap"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
             .isEqualTo("$tiles/basemap/{z}/{x}/{y}.pbf")
-        assertThat(sources["osm"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
-            .isEqualTo("$tiles/osm/{z}/{x}/{y}.pbf")
+        assertThat(sources["trails"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/trails/{z}/{x}/{y}.mvt")
 
         val ids = layerIds(style)
         assertThat(ids).containsExactly(
             "background",
-            "basemap-hillshade", "basemap-land-wood", "basemap-land-open", "basemap-land-urban", "basemap-contours-raster",
+            "basemap-hillshade", "basemap-land-wood", "basemap-land-open", "basemap-land-urban",
             "basemap-water-poly", "basemap-waterway-line", "basemap-building-fill", "basemap-road-casing", "basemap-road-line",
             "selected-trail-highlight", "route-line", "trails-trail-casing", "trails-trail-line",
             "basemap-road-labels", "basemap-place-labels", "basemap-place-labels-minor", "basemap-peak-dots", "basemap-peak-labels",
@@ -110,10 +110,19 @@ class MapStyleComposerTest {
             .isEqualTo("#97A8B8")
         assertThat(layerById(style, "basemap-water-poly")["source"]!!.jsonPrimitive.content).isEqualTo("basemap")
         assertThat(layerById(style, "basemap-water-poly")["source-layer"]!!.jsonPrimitive.content).isEqualTo("water")
-        assertThat(layerById(style, "trails-trail-line")["source"]!!.jsonPrimitive.content).isEqualTo("osm")
-        assertThat(layerById(style, "water-sources-water-markers")["source"]!!.jsonPrimitive.content).isEqualTo("osm")
+        assertThat(layerById(style, "trails-trail-line")["source"]!!.jsonPrimitive.content).isEqualTo("trails")
+        val trailLine = layerById(style, "trails-trail-line")
+        assertThat(trailLine["source-layer"]!!.jsonPrimitive.content).isEqualTo("highways")
+        val trailPaint = trailLine["paint"]!!.jsonObject["line-color"].toString()
+        assertThat(trailPaint).contains("mtb:scale")
+        assertThat(trailPaint).contains("mtb:scale:imba")
+        assertThat(trailPaint).contains("sac_scale")
+        assertThat(trailPaint).contains("highway")
+        assertThat(layerById(style, "trails-trail-labels")["source"]!!.jsonPrimitive.content).isEqualTo("trails")
+        assertThat(layerById(style, "trails-trail-labels")["source-layer"]!!.jsonPrimitive.content).isEqualTo("highways")
+        assertThat(layerById(style, "water-sources-water-markers")["source"]!!.jsonPrimitive.content).isEqualTo("basemap")
         assertThat(layerById(style, "osm-direction-arrows-trail-direction-arrows")["source"]!!.jsonPrimitive.content)
-            .isEqualTo("osm")
+            .isEqualTo("basemap")
         assertThat(layerById(style, "trails-trail-casing")["paint"]!!.jsonObject["line-color"]!!.jsonPrimitive.content)
             .isEqualTo("#FFFFFF")
         assertThat(layerById(style, "trails-trail-line")["type"]!!.jsonPrimitive.content).isEqualTo("line")
@@ -138,7 +147,7 @@ class MapStyleComposerTest {
         assertThat(ids).doesNotContain("waypoint-label")
 
         val trailArrows = layerById(style, "osm-direction-arrows-trail-direction-arrows")
-        assertThat(trailArrows["source-layer"]!!.jsonPrimitive.content).isEqualTo("trail")
+        assertThat(trailArrows["source-layer"]!!.jsonPrimitive.content).isEqualTo("transportation")
         assertThat(trailArrows["layout"]!!.jsonObject["symbol-spacing"]!!.jsonArray[4].jsonPrimitive.int).isEqualTo(70)
         assertThat(trailArrows["paint"]!!.jsonObject["icon-opacity"]!!.jsonPrimitive.double).isWithin(0.001).of(0.62)
         assertThat(ids.indexOf("route-arrows")).isLessThan(ids.indexOf("osm-direction-arrows-trail-direction-arrows"))
@@ -248,16 +257,15 @@ class MapStyleComposerTest {
     }
 
     @Test
-    fun `basemap settings hide terrain contours and labels`() {
+    fun `basemap settings hide terrain and labels`() {
         val mtb = catalog.profile("mtb")
         val layers = mtb.layers.map {
             if (it.config is BasemapLayerConfig) {
-                it.copy(config = BasemapLayerConfig(hillshade = false, contours = false, labels = false))
+                it.copy(config = BasemapLayerConfig(hillshade = false, labels = false))
             } else it
         }
         val ids = layerIds(compose(mtb, layers))
         assertThat(ids).doesNotContain("basemap-hillshade")
-        assertThat(ids).doesNotContain("basemap-contours-raster")
         assertThat(ids).doesNotContain("basemap-place-labels")
         assertThat(ids).contains("basemap-land-open")
     }
@@ -369,7 +377,6 @@ class MapStyleComposerTest {
                 )
                 "osm-direction-arrows" -> layer.copy(
                     config = com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig(
-                        vectorLayer = "custom_layer",
                         attribute = "dir",
                         color = "#123123",
                         outlineColor = "#321321",
@@ -411,8 +418,10 @@ class MapStyleComposerTest {
             .isEqualTo("chevron-102030-304050")
 
         val arrows = layerById(style, "osm-direction-arrows-trail-direction-arrows")
-        assertThat(arrows["source-layer"]!!.jsonPrimitive.content).isEqualTo("custom_layer")
+        assertThat(arrows["source"]!!.jsonPrimitive.content).isEqualTo("basemap")
+        assertThat(arrows["source-layer"]!!.jsonPrimitive.content).isEqualTo("transportation")
         assertThat(arrows["filter"].toString()).contains("dir")
+        assertThat(arrows["filter"].toString()).contains("track")
         assertThat(arrows["layout"]!!.jsonObject["icon-image"]!!.jsonPrimitive.content)
             .isEqualTo("chevron-123123-321321")
 
@@ -428,10 +437,8 @@ class MapStyleComposerTest {
         val mtb = catalog.profile("mtb")
         val profile = mtb.copy(
             mapTheme = mtb.mapTheme.copy(
-                basemapUrl = "https://tiles.example.com/basemap/{z}/{x}/{y}.pbf",
                 basemapAttribution = "© Custom basemap",
-                overlayUrl = "https://tiles.example.com/osm/{z}/{x}/{y}.pbf",
-                overlayAttribution = "© Custom overlay",
+                trailsAttribution = "© Custom trails",
                 terrainUrl = "https://tiles.example.com/dem/{z}/{x}/{y}.png",
             ),
         )
@@ -440,10 +447,10 @@ class MapStyleComposerTest {
         assertThat(base["tiles"]!!.jsonArray.first().jsonPrimitive.content)
             .isEqualTo("$tiles/basemap/{z}/{x}/{y}.pbf?v=rev123")
         assertThat(base["attribution"]!!.jsonPrimitive.content).isEqualTo("© Custom basemap")
-        val osm = style["sources"]!!.jsonObject["osm"]!!.jsonObject
-        assertThat(osm["tiles"]!!.jsonArray.first().jsonPrimitive.content)
-            .isEqualTo("$tiles/osm/{z}/{x}/{y}.pbf?v=rev123")
-        assertThat(osm["attribution"]!!.jsonPrimitive.content).isEqualTo("© Custom overlay")
+        val trails = style["sources"]!!.jsonObject["trails"]!!.jsonObject
+        assertThat(trails["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/trails/{z}/{x}/{y}.mvt?v=rev123")
+        assertThat(trails["attribution"]!!.jsonPrimitive.content).isEqualTo("© Custom trails")
         val terrain = style["sources"]!!.jsonObject["terrain"]!!.jsonObject
         assertThat(terrain["tiles"]!!.jsonArray.first().jsonPrimitive.content)
             .isEqualTo("$tiles/dem/{z}/{x}/{y}.png?v=rev123")

@@ -1,8 +1,8 @@
 package com.rpbritton.mapapp.core.data
 
 import android.content.Context
+import com.rpbritton.mapapp.core.data.backup.BackupRepository
 import com.rpbritton.mapapp.core.data.db.RoutesDatabase
-import com.rpbritton.mapapp.core.data.demo.DemoSeeder
 import com.rpbritton.mapapp.core.data.location.LocationRepository
 import com.rpbritton.mapapp.core.data.offline.OfflineDownloader
 import com.rpbritton.mapapp.core.data.offline.OfflineWorkerDependencies
@@ -18,18 +18,19 @@ import com.rpbritton.mapapp.core.data.settings.SettingsRepository
 import com.rpbritton.mapapp.core.data.tiles.AppTileUpstream
 import com.rpbritton.mapapp.core.data.tiles.AssetGlyphSource
 import com.rpbritton.mapapp.core.data.tiles.AssetSpriteSource
-import com.rpbritton.mapapp.core.data.tiles.DemoMbtilesUpstream
-import com.rpbritton.mapapp.core.data.tiles.MapSourceRepository
 import com.rpbritton.mapapp.core.data.tiles.MapSourceResolver
 import com.rpbritton.mapapp.core.data.tiles.MbtilesElevationSource
 import com.rpbritton.mapapp.core.data.tiles.SqliteTileStore
 import com.rpbritton.mapapp.core.data.tiles.TileHttpServer
 import com.rpbritton.mapapp.core.data.tiles.TileStore
+import com.rpbritton.mapapp.core.model.MapThemeConfig
 import com.rpbritton.mapapp.core.model.OverlayProviderConfig
 import com.rpbritton.mapapp.core.model.RasterTileSourceSpec
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
+import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.rasterPresetFor
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import java.io.File
@@ -48,8 +49,7 @@ import okhttp3.OkHttpClient
  * Manual dependency graph (composition root) for the data layer. The app module only sees this
  * object and the feature ViewModel factories, never Room/NanoHTTPD/OkHttp directly.
  *
- * Swapping infrastructure is local to this file: the bundled MBTiles archives for a remote tile
- * endpoint, or the demo elevation source for a different DEM provider.
+ * Map data comes from URLs configured in the active profile's layer settings and `map:` block.
  */
 class DataGraph(context: Context) {
     private val appContext = context.applicationContext
@@ -57,7 +57,6 @@ class DataGraph(context: Context) {
 
     private val gpxDir = File(appContext.filesDir, "gpx")
     private val segmentsDir = File(appContext.filesDir, "segments")
-    private val demoDir = File(appContext.filesDir, "demo")
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder().followRedirects(true).build()
     val cookieStore: CookieStore = KeystoreCookieStore(appContext)
@@ -76,14 +75,11 @@ class DataGraph(context: Context) {
     private val routeDao = database.routeDao()
     val tileStore: TileStore = SqliteTileStore(appContext)
 
-    val mapSourceRepository = MapSourceRepository(appContext)
-    private val mapSourceResolver = MapSourceResolver(mapSourceRepository, httpClient)
+    private val mapSourceResolver = MapSourceResolver(httpClient)
     private val _mapSourceRevision = MutableStateFlow(mapSourceResolver.revision)
     val mapSourceRevision: StateFlow<String> = _mapSourceRevision.asStateFlow()
-    private var lastMapSourceRevision: String? = null
 
-    private val demoUpstream = DemoMbtilesUpstream(appContext, demoDir)
-    private val tileUpstream = AppTileUpstream(demoUpstream, mapSourceResolver, overlayRepository.tileSources)
+    private val tileUpstream = AppTileUpstream(mapSourceResolver, overlayRepository.tileSources)
     private val glyphSource = AssetGlyphSource(appContext)
     private val spriteSource = AssetSpriteSource(appContext)
 
@@ -108,9 +104,8 @@ class DataGraph(context: Context) {
         overlayRepository = overlayRepository,
         scheduler = scheduler,
     )
+    val backupRepository = BackupRepository(routeRepository, profileRepository)
 
-    private val seeder = DemoSeeder(appContext, routeDao, gpxDir)
-    suspend fun importSampleRoutes(): Int = seeder.seedIfNeeded()
     val trailProfileProvider = TrailProfileProvider(MbtilesElevationSource(tileUpstream))
 
     val workerFactory = OfflineWorkerFactory(
@@ -142,18 +137,30 @@ class DataGraph(context: Context) {
             combine(
                 settingsRepository.settings,
                 profileRepository.catalog,
-                mapSourceRepository.imported,
-            ) { settings, catalog, imported -> Triple(settings, catalog, imported) }
-                .collect { (settings, catalog, imported) ->
+            ) { settings, catalog -> settings to catalog }
+                .collect { (settings, catalog) ->
                 val activeProfile = catalog.profile(settings.activeProfileKey)
-                mapSourceResolver.update(activeProfile.mapTheme, imported)
+                val activeLayers = settings.layersFor(activeProfile)
+                val basemap = activeLayers.firstNotNullOfOrNull { it.config as? BasemapLayerConfig }
+                val defaultBasemap = activeProfile.layers.firstNotNullOfOrNull { it.config as? BasemapLayerConfig }
+                val basemapUrl = basemap?.tileUrl?.takeIf { it.isNotBlank() }
+                    ?: defaultBasemap?.tileUrl?.takeIf { it.isNotBlank() }
+                    ?: MapThemeConfig.DEFAULT_BASEMAP_URL
+                val trails = activeLayers.firstNotNullOfOrNull { it.config as? TrailsLayerConfig }
+                val defaultTrails = activeProfile.layers.firstNotNullOfOrNull { it.config as? TrailsLayerConfig }
+                val trailsUrl = trails?.tileUrl?.takeIf { it.isNotBlank() }
+                    ?: defaultTrails?.tileUrl?.takeIf { it.isNotBlank() }
+                    ?: MapThemeConfig.DEFAULT_TRAILS_URL
+                mapSourceResolver.update(basemapUrl, trailsUrl, activeProfile.mapTheme.terrainUrl)
                 val revision = mapSourceResolver.revision
-                val previousRevision = lastMapSourceRevision
+                val previousRevision = settings.mapSourceRevision
                 if (previousRevision != null && previousRevision != revision) {
-                    runCatching { routeRepository.resetMapCaches() }
-                        .onFailure { android.util.Log.w(TAG, "Map source cache reset failed", it) }
+                    runCatching { routeRepository.refreshOfflineCaches() }
+                        .onFailure { android.util.Log.w(TAG, "Map source cache refresh failed", it) }
                 }
-                lastMapSourceRevision = revision
+                if (previousRevision != revision) {
+                    settingsRepository.setMapSourceRevision(revision)
+                }
                 _mapSourceRevision.value = revision
                 // YAML has no provider objects: each raster layer carries its own inline auth
                 // fields. Deduplicate equal cookie domains into one internal auth session so
@@ -196,29 +203,11 @@ class DataGraph(context: Context) {
             }
         }
         appScope.launch(Dispatchers.IO) {
-            invalidateCachesIfDemoAssetsChanged()
-            runCatching { demoUpstream.prepare() }
-                .onFailure { android.util.Log.w(TAG, "Demo tiles unavailable", it) }
             runCatching {
                 routeRepository.reconcile()
                 val limitMb = settingsRepository.settings.first().browseCacheLimitMb
                 tileStore.evictUnpinned(limitMb * 1024L * 1024L)
             }.onFailure { android.util.Log.w(TAG, "Startup maintenance failed", it) }
-        }
-    }
-
-    /**
-     * Bundled demo tiles are cached in both the SQLite tile store and MapLibre's ambient cache.
-     * When the bundled asset version changes, drop those caches so updated styles/ratings and
-     * geometry are visible immediately instead of serving stale tiles.
-     */
-    private fun invalidateCachesIfDemoAssetsChanged() {
-        val stamp = File(demoDir, ".assets-version")
-        val installed = if (stamp.exists()) runCatching { stamp.readText() }.getOrNull() else null
-        if (installed == null || installed == DemoMbtilesUpstream.ASSET_VERSION) return
-        runCatching { tileStore.clearUnpinned() }
-        for (name in listOf("mbgl-offline.db", "mbgl-offline.db-shm", "mbgl-offline.db-wal")) {
-            runCatching { File(appContext.filesDir, name).delete() }
         }
     }
 

@@ -34,8 +34,8 @@ object PoiStyleRenderer : MapLayerStyleRenderer {
         val poi = config as PoiLayerConfig
         val selected = poi.categories.toSet()
         val defs = context.profile.poiCategories.filter { it.key in selected }
-        val waterKinds = defs.filter { it.key == PoiLayerConfig.CATEGORY_WATER }.flatMap { it.kinds }.distinct()
-        val genericKinds = defs.filterNot { it.key == PoiLayerConfig.CATEGORY_WATER }.flatMap { it.kinds }.distinct()
+        val waterKinds = defs.filter { it.key == PoiLayerConfig.CATEGORY_WATER }.flatMap { it.kinds }.flatMap(::openMapTilesSubclasses).distinct()
+        val genericKinds = defs.filterNot { it.key == PoiLayerConfig.CATEGORY_WATER }.flatMap { it.kinds }.flatMap(::openMapTilesSubclasses).distinct()
         val icon = context.customIcon(
             poi.icon,
             ICON_BASE[poi.icon] ?: MapIconNames.POI,
@@ -109,7 +109,16 @@ object PoiStyleRenderer : MapLayerStyleRenderer {
 
     private fun kindGet(): JsonElement = buildJsonArray {
         add(JsonPrimitive("get"))
-        add(JsonPrimitive("kind"))
+        add(JsonPrimitive("subclass"))
+    }
+
+    private fun openMapTilesSubclasses(kind: String): List<String> = when (kind) {
+        "hut" -> listOf("alpine_hut", "wilderness_hut")
+        "picnic" -> listOf("picnic_site")
+        "camp" -> listOf("camp_site")
+        "tap" -> listOf("water_tap")
+        "bike_repair" -> listOf("bicycle_repair_station")
+        else -> listOf(kind)
     }
 
     private fun anyKindIs(kinds: List<String>): JsonElement = buildJsonArray {

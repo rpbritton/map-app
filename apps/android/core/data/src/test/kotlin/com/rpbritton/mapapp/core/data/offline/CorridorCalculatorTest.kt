@@ -24,22 +24,18 @@ class CorridorCalculatorTest {
         assertThat(spec.ranges.map { it.source })
             .containsExactly(
                 TileCatalog.SOURCE_BASEMAP,
-                TileCatalog.SOURCE_OSM,
+                TileCatalog.SOURCE_TRAILS,
                 TileCatalog.SOURCE_TERRAIN,
-                TileCatalog.SOURCE_CONTOURS,
             ).inOrder()
         val base = spec.ranges.first { it.source == TileCatalog.SOURCE_BASEMAP }
         assertThat(base.minZoom).isEqualTo(10)
         assertThat(base.maxZoom).isEqualTo(14)
-        val osm = spec.ranges.first { it.source == TileCatalog.SOURCE_OSM }
-        assertThat(osm.minZoom).isAtLeast(10)
-        assertThat(osm.maxZoom).isAtLeast(14)
+        val trails = spec.ranges.first { it.source == TileCatalog.SOURCE_TRAILS }
+        assertThat(trails.minZoom).isEqualTo(10)
+        assertThat(trails.maxZoom).isEqualTo(15)
         val terrain = spec.ranges.first { it.source == TileCatalog.SOURCE_TERRAIN }
         assertThat(terrain.minZoom).isEqualTo(9)
         assertThat(terrain.maxZoom).isEqualTo(13)
-        val contours = spec.ranges.first { it.source == TileCatalog.SOURCE_CONTOURS }
-        assertThat(contours.minZoom).isEqualTo(11)
-        assertThat(contours.maxZoom).isEqualTo(14)
     }
 
     @Test
@@ -64,7 +60,7 @@ class CorridorCalculatorTest {
             assertThat(keys.count { it.source == range.source }).isEqualTo(expected)
         }
         // Corridor around a small track must stay small enough to cache interactively.
-        assertThat(keys.size).isIn(com.google.common.collect.Range.closed(100, 400))
+        assertThat(keys.size).isIn(com.google.common.collect.Range.closed(50, 400))
         assertThat(keys.all { it.source in TileCatalog.coreSources }).isTrue()
     }
 
@@ -94,9 +90,7 @@ class CorridorCalculatorTest {
         val source = TileCatalog.overlaySource(null, "https://example.com/{z}/{x}/{y}.png")
         val core = mapOf(
             TileCatalog.SOURCE_BASEMAP to 8..12,
-            TileCatalog.SOURCE_OSM to 9..13,
             TileCatalog.SOURCE_TERRAIN to 7..11,
-            TileCatalog.SOURCE_CONTOURS to 9..12,
         )
         val spec = CorridorCalculator.spec(
             routeBounds = route,

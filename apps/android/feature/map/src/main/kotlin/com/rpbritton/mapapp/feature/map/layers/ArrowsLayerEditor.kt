@@ -31,7 +31,6 @@ object ArrowsLayerEditor : LayerEditor {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextValueField("Vector source layer", config.vectorLayer) { onConfig(config.copy(vectorLayer = it)) }
         TextValueField("One-way attribute", config.attribute) { onConfig(config.copy(attribute = it)) }
         HexColorField("Arrow colour", config.color, onChange = { onConfig(config.copy(color = it)) })
         HexColorField("Arrow outline", config.outlineColor, onChange = { onConfig(config.copy(outlineColor = it)) })

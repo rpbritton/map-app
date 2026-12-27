@@ -98,6 +98,15 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun `map source revision persists`() = runTest {
+        assertThat(repository.settings.first().mapSourceRevision).isNull()
+        repository.setMapSourceRevision("abc123def456")
+        assertThat(repository.settings.first().mapSourceRevision).isEqualTo("abc123def456")
+        repository.setMapSourceRevision("fed654cba321")
+        assertThat(repository.settings.first().mapSourceRevision).isEqualTo("fed654cba321")
+    }
+
+    @Test
     fun `last route camera and tab persist`() = runTest {
         val camera = MapCameraState(latitude = 43.76, longitude = -70.32, zoom = 14.5, bearing = 12f, tilt = 28f)
         repository.setLastRouteId("route-1")

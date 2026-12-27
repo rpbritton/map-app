@@ -1,6 +1,5 @@
 package com.rpbritton.mapapp.core.data.overlay
 
-import android.content.Context
 import com.rpbritton.mapapp.core.data.tiles.OverlayTileSource
 import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.OverlayProviderConfig
@@ -230,50 +229,6 @@ fun OverlayProviderConfig.resolvedCookieDomain(): String =
     normalizedCookieDomain(loginUrl, cookieDomain)
         ?: segmentsUrl?.takeIf { it.isNotBlank() }?.let { hostOfUrlTemplate(it) }
         ?: ""
-
-/**
- * Bundled mock provider. For `demo://` layer templates it maps the URL path under `assets/demo/`
- * (for example `demo://heatmap/yearly/{z}/{x}/{y}.png` -> `assets/demo/heatmap/yearly/...`) and
- * it supplies bundled trail segments when no remote source defines a segments URL.
- */
-class DemoOverlayProvider(
-    private val context: Context,
-    private val config: OverlayProviderConfig? = null,
-    private val segmentsAsset: String = "demo/segments.geojson",
-) : OverlayProvider {
-    override val id: String = config?.id ?: DEMO_ID
-    override val name: String = config?.name ?: "Demo trail flow (bundled)"
-
-    @Volatile private var cached: List<TrailSegment>? = null
-
-    override suspend fun fetchHeatmapTile(tileUrl: String, z: Int, x: Int, y: Int): ByteArray? {
-        if (!tileUrl.startsWith(DEMO_SCHEME)) return null
-        val assetPath = tileUrl
-            .removePrefix(DEMO_SCHEME)
-            .replace("{z}", z.toString())
-            .replace("{x}", x.toString())
-            .replace("{y}", y.toString())
-        return withContext(Dispatchers.IO) {
-            runCatching {
-                context.assets.open("demo/$assetPath").use { it.readBytes() }
-            }.getOrNull()
-        }
-    }
-
-    override suspend fun fetchSegments(bounds: GeoBounds): List<TrailSegment> {
-        val all = cached ?: withContext(Dispatchers.IO) {
-            val text = runCatching { context.assets.open(segmentsAsset).bufferedReader().use { it.readText() } }
-                .getOrNull() ?: return@withContext emptyList()
-            TrailSegmentsCodec.parse(text)
-        }.also { cached = it }
-        return all.filter { it.bounds.intersects(bounds) }
-    }
-
-    companion object {
-        const val DEMO_ID = "demo"
-        const val DEMO_SCHEME = "demo://"
-    }
-}
 
 /** Adapts one inline heatmap URL source into cache-friendly [TileFetch] results. */
 class ProviderBackedOverlayTileSource(

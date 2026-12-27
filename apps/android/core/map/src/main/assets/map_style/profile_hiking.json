@@ -3,9 +3,16 @@
     {
       "id": "trail-casing",
       "type": "line",
-      "source": "osm",
-      "source-layer": "trail",
+      "source": "trails",
+      "source-layer": "highways",
       "minzoom": 11,
+      "filter": [
+        "match",
+        ["get", "highway"],
+        "path", true,
+        "track", true,
+        false
+      ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
@@ -26,9 +33,16 @@
     {
       "id": "trail-line",
       "type": "line",
-      "source": "osm",
-      "source-layer": "trail",
+      "source": "trails",
+      "source-layer": "highways",
       "minzoom": 11,
+      "filter": [
+        "match",
+        ["get", "highway"],
+        "path", true,
+        "track", true,
+        false
+      ],
       "layout": {
         "line-cap": "round",
         "line-join": "round"
@@ -51,13 +65,13 @@
     {
       "id": "trail-labels",
       "type": "symbol",
-      "source": "osm",
-      "source-layer": "trail",
+      "source": "trails",
+      "source-layer": "highways",
       "minzoom": 14,
       "filter": [
         "all",
         ["has", "name"],
-        ["match", ["get", "class"], "footway", false, "steps", false, true]
+        ["match", ["get", "class"], "path", true, "track", true, false]
       ],
       "layout": {
         "symbol-placement": "line",

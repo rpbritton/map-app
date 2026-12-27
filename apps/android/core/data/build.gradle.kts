@@ -17,10 +17,6 @@ android {
     }
     kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
     testOptions { unitTests.isIncludeAndroidResources = true }
-    androidResources {
-        // Demo MBTiles are copied to filesDir on first launch; keep them uncompressed.
-        noCompress += "mbtiles"
-    }
     // packages/spec is the single source of truth for shared contracts such as
     // profiles.yaml and difficulty-mappings.yaml; expose it to the app as plain assets.
     sourceSets.getByName("main").assets.srcDir(file("../../../../packages/spec"))

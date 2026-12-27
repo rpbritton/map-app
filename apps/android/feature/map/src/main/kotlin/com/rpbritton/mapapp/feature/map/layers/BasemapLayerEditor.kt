@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material3.MaterialTheme
@@ -13,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rpbritton.mapapp.core.designsystem.components.SettingSwitchRow
+import com.rpbritton.mapapp.core.model.MapThemeConfig
 import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 
@@ -24,13 +24,14 @@ object BasemapLayerEditor : LayerEditor {
     override fun Content(scope: LayerEditorScope) {
         val config = scope.config as BasemapLayerConfig
         Column {
+            val source = config.tileUrl ?: MapThemeConfig.DEFAULT_BASEMAP_URL
             Text(
-                "Source: ${scope.profile.mapTheme.basemapUrl ?: "none"}",
+                "Source: $source",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "OpenMapTiles schema · override basemap_url in profiles.yaml",
+                "OpenMapTiles schema · edit tile_url in profiles.yaml or layer YAML",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -41,12 +42,6 @@ object BasemapLayerEditor : LayerEditor {
             title = "Terrain shading",
             checked = config.hillshade,
             onCheckedChange = { scope.onConfig(config.copy(hillshade = it)) },
-        )
-        SettingSwitchRow(
-            icon = Icons.Rounded.Layers,
-            title = "Contour lines",
-            checked = config.contours,
-            onCheckedChange = { scope.onConfig(config.copy(contours = it)) },
         )
         SettingSwitchRow(
             icon = Icons.Rounded.Place,

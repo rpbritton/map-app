@@ -42,6 +42,8 @@ data class AppSettings(
     val lastTab: String? = null,
     /** Maximum size of the unpinned browse tile cache in megabytes. */
     val browseCacheLimitMb: Int = 120,
+    /** Last map source revision whose tiles are cached; changing sources invalidates caches. */
+    val mapSourceRevision: String? = null,
     /** One-way data migrations applied to persisted layer stacks. */
     val layerMigrationVersion: Int = 0,
 ) {

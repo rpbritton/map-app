@@ -131,14 +131,13 @@ class ProfileRepositoryTest {
             title: Trail bike
             tagline: Edited profile
             map:
-              basemap_url: "https://tiles.example.com/basemap/{z}/{x}/{y}.pbf"
               basemap_attribution: "© Custom basemap"
-              overlay_url: "https://tiles.example.com/overlay/{z}/{x}/{y}.pbf"
-              overlay_attribution: "© Custom overlay"
               terrain_url: "https://tiles.example.com/dem/{z}/{x}/{y}.png"
             layers:
               - id: basemap
                 kind: basemap
+                settings:
+                  tile_url: "https://tiles.example.com/planet"
             legends:
               - title: Class
                 attribute: class
@@ -148,19 +147,37 @@ class ProfileRepositoryTest {
         repository.replaceProfileYaml("mtb", edited).getOrThrow()
         val profile = repository.catalog.value.profile("mtb")
         assertThat(profile.title).isEqualTo("Trail bike")
-        assertThat(profile.mapTheme.basemapUrl).isEqualTo("https://tiles.example.com/basemap/{z}/{x}/{y}.pbf")
+        assertThat((profile.layers.first().config as com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig).tileUrl)
+            .isEqualTo("https://tiles.example.com/planet")
         assertThat(profile.mapTheme.basemapAttribution).isEqualTo("© Custom basemap")
-        assertThat(profile.mapTheme.overlayUrl).isEqualTo("https://tiles.example.com/overlay/{z}/{x}/{y}.pbf")
-        assertThat(profile.mapTheme.overlayAttribution).isEqualTo("© Custom overlay")
         assertThat(profile.mapTheme.terrainUrl).isEqualTo("https://tiles.example.com/dem/{z}/{x}/{y}.png")
-        assertThat(File(dir, "profiles.yaml").readText()).contains("basemap_url")
-        assertThat(File(dir, "profiles.yaml").readText()).contains("overlay_url")
+        assertThat(File(dir, "profiles.yaml").readText()).contains("tile_url")
 
         val wrongKey = repository.replaceProfileYaml("hiking", edited)
         assertThat(wrongKey.isFailure).isTrue()
         assertThat(wrongKey.exceptionOrNull()?.message).contains("key must remain")
-        val invalidUrl = repository.replaceProfileYaml("mtb", edited.replace("https://tiles.example.com", "ftp://tiles.example.com"))
+        val invalidUrl = repository.replaceProfileYaml("mtb", edited.replace("https://tiles.example.com/planet", "ftp://tiles.example.com/planet"))
         assertThat(invalidUrl.isFailure).isTrue()
+    }
+
+    @Test
+    fun `user profile document exports and restores for backup`() = runTest {
+        repository.createProfile("Trip profile", "mtb").getOrThrow()
+        val exported = repository.exportUserYaml()!!
+        assertThat(exported).contains("custom-1")
+
+        repository.deleteProfile("custom-1")
+        assertThat(repository.exportUserYaml()).isNull()
+        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("mtb")
+
+        repository.restoreUserYaml(exported).getOrThrow()
+        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("mtb", "custom-1")
+        assertThat(repository.catalog.value.profile("custom-1").title).isEqualTo("Trip profile")
+
+        val before = repository.exportUserYaml()
+        assertThat(repository.restoreUserYaml("  ").isFailure).isTrue()
+        assertThat(repository.restoreUserYaml("profiles:\n  - key: broken\n").isFailure).isTrue()
+        assertThat(repository.exportUserYaml()).isEqualTo(before)
     }
 
     @Test

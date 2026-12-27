@@ -10,20 +10,17 @@ object BasemapStyleRenderer : MapLayerStyleRenderer {
     override val kind = MapLayerKind.BASEMAP
 
     private val UNDERLAY = listOf(
-        "hillshade", "land-wood", "land-open", "land-urban", "contours-raster",
+        "land-wood", "land-open", "land-urban",
         "water-poly", "waterway-line", "building-fill", "road-casing", "road-line",
     )
     private val LABELS = listOf("road-labels", "place-labels", "place-labels-minor", "peak-dots", "peak-labels")
 
     override fun render(context: LayerStyleContext, layer: MapLayerInstance, config: MapLayerConfig) {
         val basemap = config as BasemapLayerConfig
+        if (basemap.hillshade) {
+            context.templates["hillshade"]?.let { context.dataLayers += context.rename(it, "${layer.id}-hillshade") }
+        }
         for (id in UNDERLAY) {
-            val enabled = when (id) {
-                "hillshade" -> basemap.hillshade
-                "contours-raster" -> basemap.contours
-                else -> true
-            }
-            if (!enabled) continue
             context.templates[id]?.let { context.dataLayers += context.rename(it, "${layer.id}-$id") }
         }
         if (basemap.labels) {

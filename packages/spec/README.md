@@ -1,8 +1,7 @@
 # packages/spec
 
-Shared, data-driven contracts for map-app. The Android app reads these at runtime; tests and the
-tile/demo tools validate them. Adding a profile, layer instance or map feature does not require
-Kotlin branching in the UI.
+Shared, data-driven contracts for map-app. The Android app reads these at runtime; tests validate
+them. Adding a profile, layer instance or map feature does not require Kotlin branching in the UI.
 
 - `profiles.yaml` — **the single built-in profiles file**. It declares:
   - top-level `version`, optional `default` profile key, shared `raster_presets`
@@ -12,25 +11,27 @@ Kotlin branching in the UI.
   - a `profiles` list. Each profile declares metadata (`key`, `title`, `tagline`, `icon`,
     `map_hint`), optional profile customisation blocks, an ordered `layers` stack (bottom to top,
     each with `enabled`), and `legends`.
-    - `map`: `base_style` (MapLibre base JSON asset), `sprite`, `basemap_url` (OpenFreeMap/
-      OpenMapTiles TileJSON or XYZ template; defaults to `https://tiles.openfreemap.org/planet`),
-      `overlay_url` (custom OSM overlay pack TileJSON or XYZ template), `terrain_url` /
-      `contours_url` XYZ templates, optional `basemap_attribution` / `overlay_attribution` /
-      `terrain_attribution` / `contours_attribution`, hillshade tuning
+    - `map`: `base_style` (MapLibre base JSON asset), `sprite`, optional `terrain_url` XYZ
+      template, optional `basemap_attribution` / `terrain_attribution` / `trails_attribution`, hillshade tuning
       (`hillshade_flat`, `hillshade_tilted`, `hillshade_reference_tilt`), `max_tilt`,
       selected-trail styling, marker/route-preview/trail fallback colours, and optional
-      `waypoint_icons` overrides. Imported MBTiles take precedence over profile URLs, which take
-      precedence over bundled sample data.
+      `waypoint_icons` overrides. The basemap source URL lives on the `basemap` layer `tile_url`.
     - `offline`: `buffer_min_km` / `buffer_max_km` / `buffer_default_km`, per-source zoom ranges
-      (`base_*`, `osm_*`, `terrain_*`, `contours_*`) and size estimates.
+      (`base_*`, `trails_*`, `terrain_*`) and size estimates.
   - Current layer kinds (each kind has one model/parser, one style renderer and one settings
     editor module):
-    - `basemap`: OpenMapTiles-compatible basemap (terrain shading, contours and labels toggles).
-      Reads the `basemap` vector source; OpenFreeMap is a source default, not a hard-coded provider.
+    - `basemap`: OpenMapTiles-compatible basemap (terrain shading and labels toggles). Settings:
+      `tile_url` (XYZ template or TileJSON URL, default OpenFreeMap
+      `https://tiles.openfreemap.org/planet`). Arrows and POIs read this source's
+      `transportation` and `poi` layers.
     - `trails`: trail rendering from a `style_asset` fragment plus automatic difficulty mapping.
-      Reads the custom `osm` overlay source (`trail` source-layer), separate from the basemap.
-    - `pois`: a generic POI group reading `poi`/`water_point` from the custom `osm` overlay
-      source. Settings: `categories` (keys from the profile's
+      Settings: `tile_url` (XYZ template or TileJSON URL, default OSM US Sourdough
+      `https://tiles.openstreetmap.us/vector/sourdough.json`), `style_asset`, `show_labels`.
+      Reads Sourdough's `highways` layer (`highway`, `name`, `mtb:scale`, `mtb:scale:imba`,
+      `sac_scale`), so IMBA and SAC colours work where tagged. Trails use this separate source,
+      not the OpenFreeMap basemap source.
+    - `pois`: a generic POI group reading `poi` from the basemap source. Settings: `categories`
+      (keys from the profile's
       `poi_categories`), `icon` (icon key from the POI icon set), `color` (`#RRGGBB`, colour
       picker), and `show_labels`. The layer's title is its label; add multiple POI layers for
       different groups/icons/colours. Bundled profiles configure `water-sources` with the water
@@ -54,16 +55,15 @@ Kotlin branching in the UI.
       above or below. Settings: `opacity`, `dimmed_opacity`, `show_arrows`, `color`,
       `width_scale`, `arrow_spacing_px`, `arrow_color`, `arrow_outline_color`, `arrow_opacity`,
       `arrow_size_scale`, plus route preview `casing_color`, `casing_width`, `preview_width`.
-    - `arrows`: vector one-way direction chevrons (`source: osm_oneway`, reading the custom
-      `osm` overlay source) with `vector_layer`,
+    - `arrows`: vector one-way direction chevrons from the basemap `transportation` layer with
+      `vector_layer`,
       `attribute`, `color`, `outline_color`, `opacity`, `spacing_px`, `icon_size_scale`.
 - `difficulty-mappings.yaml` — regional difficulty colour mappings used automatically by location:
   `global` (STS), `us` (green / blue / black / double black), `nz` (six grades: white / green /
   blue / dark blue / black / double black), with geographic bounds for automatic selection. There
   is no manual local-colour selector; the map always uses auto-selection. Purple is reserved for
   **Access Road/Trail**, not a difficulty grade.
-- `tile-schema.json` — vector tile layers/attributes emitted by the Planetiler profile, including
-  `mtb:scale`, `mtb:scale:imba`, `sac_scale`, `oneway`, water points and POIs.
+
 - `segments.schema.json` — trail segment GeoJSON contract kept for the future segments layer
   iteration (the layer kind is currently disabled).
 - GPX arrives via Android Open with / Share or the local picker; there is no Drive integration.
@@ -126,8 +126,7 @@ without `gradient` keep normal colored tiles and apply `hue_rotate`/`saturation`
 Auth is deduplicated internally, not declared as a provider: equal normalized cookie domains
 (explicit `cookie_domain`, otherwise the `login_url` host) map to one internal auth id and share
 one WebView sign-in session and auth status. Layers without login/cookie settings use direct
-unauthenticated tile requests. `demo://` templates remain supported for tests/local fixtures via
-`assets/demo/`.
+unauthenticated tile requests.
 
 ## Profiles are portable
 
@@ -168,7 +167,7 @@ offline routes with Retry/Clear, Clear all, stale-data cleanup and a browse-cach
 be renamed or deleted (and their offline files/pins released) from the library card menu.
 
 Style fragments live in `apps/android/core/map/src/main/assets/map_style/`: a pale
-OpenMapTiles-schema base plus per-profile trail layer fragments (`osm` source). `MapStyleComposer`
+OpenMapTiles-schema base plus per-profile trail layer fragments (basemap source). `MapStyleComposer`
 compiles the active profile's YAML layer stack into MapLibre style JSON; each layer kind has its
 own renderer under `core/map/.../layers/`. The basemap layer emits its underlay at its stack
 position, base labels after data layers, trail labels next, arrow overlays and POIs above,
@@ -183,12 +182,8 @@ Profile-level customisation example:
 map:
   base_style: map_style/base.json
   sprite: mapapp
-  basemap_url: "https://tiles.example.com/basemap/{z}/{x}/{y}.pbf"
-  overlay_url: "https://tiles.example.com/osm/{z}/{x}/{y}.pbf"
   terrain_url: "https://tiles.example.com/dem/{z}/{x}/{y}.png"
-  contours_url: "https://tiles.example.com/contours/{z}/{x}/{y}.png"
   basemap_attribution: "© Custom basemap"
-  overlay_attribution: "© Custom overlay"
   hillshade_flat: 0.12
   hillshade_tilted: 0.46
   max_tilt: 58
@@ -202,15 +197,8 @@ offline:
   buffer_default_km: 3
   base_min_zoom: 10
   base_max_zoom: 14
-  osm_min_zoom: 10
-  osm_max_zoom: 15
+  terrain_min_zoom: 9
+  terrain_max_zoom: 13
 poi_categories:
   - { key: cafe, title: Cafe, kinds: [cafe, bakery], icon: parking, color: "#6C4D38" }
-```
-
-The bundled demo segments fixture is retained for the future segments-layer iteration (the layer
-kind is currently disabled):
-
-```bash
-python3 tools/tiles/demo/make_demo_segments.py
 ```

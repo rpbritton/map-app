@@ -2,6 +2,11 @@ package com.rpbritton.mapapp.core.map
 
 import com.rpbritton.mapapp.core.model.LatLng
 import com.rpbritton.mapapp.core.model.haversineMeters
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Rebuilds a complete trail polyline from tile-clipped / multi-way OSM segments.
@@ -29,9 +34,61 @@ object TrailGeometryStitcher {
         candidateClass: String?,
     ): Boolean {
         if (selectedOsmId != null && candidateOsmId == selectedOsmId) return true
-        return !selectedName.isNullOrBlank() &&
-            candidateName == selectedName &&
-            candidateClass == selectedClass
+        if (!selectedName.isNullOrBlank() || !candidateName.isNullOrBlank()) {
+            return candidateName == selectedName && candidateClass == selectedClass
+        }
+        // Without an OSM id (Sourdough does not carry one), only join unnamed pieces across
+        // matching classes and let endpoint proximity in `stitch` decide which belong together.
+        return selectedOsmId == null && candidateOsmId == null &&
+            selectedClass != null && selectedClass == candidateClass
+    }
+
+    /** Splits a GeoJSON LineString/MultiLineString into independent components. */
+    fun parseComponents(geometryJson: String?): List<List<LatLng>> {
+        if (geometryJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val obj = Json.parseToJsonElement(geometryJson)!!.jsonObject
+            val coordinates = obj["coordinates"]!!.jsonArray
+            fun parseLine(line: kotlinx.serialization.json.JsonArray): List<LatLng> =
+                line.map { point ->
+                    val arr = point.jsonArray
+                    LatLng(arr[1].jsonPrimitive.double, arr[0].jsonPrimitive.double)
+                }
+            when (obj["type"]!!.jsonPrimitive.content) {
+                "LineString" -> listOf(parseLine(coordinates))
+                "MultiLineString" -> coordinates.map { parseLine(it.jsonArray) }
+                else -> emptyList()
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** Picks the connected component under [tap] from a multi-part feature. */
+    fun nearestComponent(components: List<List<LatLng>>, tap: LatLng): List<LatLng> =
+        components.minByOrNull { distanceToLineMeters(tap, it) }.orEmpty()
+
+    /** Minimum distance between any vertex in [points] and any segment in [line]. */
+    fun distanceToLineMeters(points: List<LatLng>, line: List<LatLng>): Double {
+        if (points.isEmpty() || line.isEmpty()) return Double.POSITIVE_INFINITY
+        return points.minOf { distanceToLineMeters(it, line) }
+    }
+
+    fun distanceToLineMeters(point: LatLng, line: List<LatLng>): Double {
+        if (line.isEmpty()) return Double.POSITIVE_INFINITY
+        if (line.size == 1) return haversineMeters(point, line.first())
+        var best = Double.POSITIVE_INFINITY
+        for (i in 0 until line.size - 1) {
+            best = minOf(best, distanceToSegmentMeters(point, line[i], line[i + 1]))
+        }
+        return best
+    }
+
+    private fun distanceToSegmentMeters(point: LatLng, a: LatLng, b: LatLng): Double {
+        val dx = b.lon - a.lon
+        val dy = b.lat - a.lat
+        val lengthSq = dx * dx + dy * dy
+        if (lengthSq == 0.0) return haversineMeters(point, a)
+        val t = (((point.lon - a.lon) * dx + (point.lat - a.lat) * dy) / lengthSq).coerceIn(0.0, 1.0)
+        return haversineMeters(point, LatLng(a.lat + dy * t, a.lon + dx * t))
     }
 
     fun stitch(

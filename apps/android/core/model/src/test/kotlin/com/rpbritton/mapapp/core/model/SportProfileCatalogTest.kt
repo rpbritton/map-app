@@ -47,7 +47,16 @@ class SportProfileCatalogTest {
             RouteLayerConfig(opacity = 0.82, showArrows = true),
         )
         assertThat(mtb.layers.first { it.id == "trails" }.config).isEqualTo(
-            TrailsLayerConfig(styleAsset = "map_style/profile_mtb.json", showLabels = true),
+            TrailsLayerConfig(
+                tileUrl = "https://tiles.openstreetmap.us/vector/sourdough.json",
+                styleAsset = "map_style/profile_mtb.json",
+                showLabels = true,
+            ),
+        )
+        assertThat(mtb.layers.first { it.id == "basemap" }.config).isEqualTo(
+            BasemapLayerConfig(
+                tileUrl = "https://tiles.openfreemap.org/planet",
+            ),
         )
         assertThat(mtb.layers.first { it.id == "water-sources" }.config).isEqualTo(
             PoiLayerConfig(
@@ -121,7 +130,9 @@ class SportProfileCatalogTest {
                         assertThat(config.icon).isIn(PoiLayerConfig.ICON_KEYS)
                         assertThat(color.matches(config.color)).isTrue()
                     }
-                    is BasemapLayerConfig -> Unit
+                    is BasemapLayerConfig -> {
+                        config.tileUrl?.let { assertThat(isValidTileSourceUrl(it)).isTrue() }
+                    }
                 }
             }
             for (legend in profile.legends) {
@@ -360,8 +371,9 @@ mappings: []
               base_max_zoom: 16
               terrain_min_zoom: 8
               terrain_max_zoom: 14
-              contours_min_zoom: 10
-              contours_max_zoom: 15
+              trails_min_zoom: 9
+              trails_max_zoom: 16
+              estimated_trails_bytes: 14000
               estimated_overlay_bytes: 33000
             poi_categories:
               - { key: cafe, title: Cafe, kinds: [cafe, bakery], icon: parking, color: "#123456" }
@@ -392,11 +404,16 @@ mappings: []
               - id: arrows
                 kind: arrows
                 settings:
-                  vector_layer: custom
                   attribute: oneway_custom
                   color: "#123123"
                   outline_color: "#321321"
                   icon_size_scale: 1.2
+              - id: trails
+                kind: trails
+                settings:
+                  tile_url: "https://trails.example.com/sourdough.json"
+                  style_asset: map_style/custom_trails.json
+                  show_labels: false
             legends: []
         """.trimIndent()
         val profile = SportProfileCatalog.parseYaml(yaml).profiles.single()
@@ -407,6 +424,8 @@ mappings: []
         assertThat(profile.mapTheme.waypointIconOverrides["*"]).isEqualTo("shelter")
         assertThat(profile.offline.bufferDefaultKm).isEqualTo(4)
         assertThat(profile.offline.coreZoomRanges[TileCatalog.SOURCE_BASEMAP]).isEqualTo(8..16)
+        assertThat(profile.offline.coreZoomRanges[TileCatalog.SOURCE_TRAILS]).isEqualTo(9..16)
+        assertThat(profile.offline.estimatedTileBytes[TileCatalog.SOURCE_TRAILS]).isEqualTo(14_000)
         assertThat(profile.offline.estimatedOverlayBytes).isEqualTo(33_000)
         assertThat(profile.poiCategories.single().kinds).containsExactly("cafe", "bakery")
 
@@ -425,9 +444,13 @@ mappings: []
         assertThat(route.casingWidth).isEqualTo(10.0)
 
         val arrows = profile.layers.first { it.id == "arrows" }.config as ArrowsLayerConfig
-        assertThat(arrows.vectorLayer).isEqualTo("custom")
         assertThat(arrows.attribute).isEqualTo("oneway_custom")
         assertThat(arrows.iconSizeScale).isEqualTo(1.2)
+
+        val trails = profile.layers.first { it.id == "trails" }.config as TrailsLayerConfig
+        assertThat(trails.tileUrl).isEqualTo("https://trails.example.com/sourdough.json")
+        assertThat(trails.styleAsset).isEqualTo("map_style/custom_trails.json")
+        assertThat(trails.showLabels).isFalse()
 
         val roundTrip = SportProfileCatalog.parseYaml(ProfilesYaml.encode(listOf(profile)))
         assertThat(roundTrip.profiles.single()).isEqualTo(profile)

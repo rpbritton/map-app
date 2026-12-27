@@ -62,6 +62,53 @@ class TrailGeometryStitcherTest {
     }
 
     @Test
+    fun `openmaptiles unnamed pieces match by class when neither has an id`() {
+        assertThat(
+            TrailGeometryStitcher.isRelated(
+                selectedOsmId = null,
+                selectedName = null,
+                selectedClass = "path",
+                candidateOsmId = null,
+                candidateName = null,
+                candidateClass = "path",
+            ),
+        ).isTrue()
+        assertThat(
+            TrailGeometryStitcher.isRelated(
+                selectedOsmId = null,
+                selectedName = null,
+                selectedClass = "path",
+                candidateOsmId = null,
+                candidateName = null,
+                candidateClass = "track",
+            ),
+        ).isFalse()
+    }
+
+    @Test
+    fun `multi-part feature picks only the component nearest the tap`() {
+        val near = listOf(b, c)
+        val far = listOf(LatLng(43.80, -70.25), LatLng(43.805, -70.25))
+        val chosen = TrailGeometryStitcher.nearestComponent(listOf(far, near), b)
+        assertThat(chosen).containsExactly(b, c).inOrder()
+    }
+
+    @Test
+    fun `multi-part geojson never creates connectors between disconnected components`() {
+        val geometry = """
+            {"type":"MultiLineString","coordinates":[
+              [[-70.3000,43.7500],[-70.3000,43.7520],[-70.3000,43.7540]],
+              [[-70.2500,43.8000],[-70.2500,43.8050]]
+            ]}
+        """.trimIndent()
+        val components = TrailGeometryStitcher.parseComponents(geometry)
+        assertThat(components).hasSize(2)
+        val seed = TrailGeometryStitcher.nearestComponent(components, b)
+        val merged = TrailGeometryStitcher.stitch(seed, components)
+        assertThat(merged).containsExactly(a, b, c).inOrder()
+    }
+
+    @Test
     fun `tile clipped pieces of the same OSM way always match`() {
         assertThat(
             TrailGeometryStitcher.isRelated(

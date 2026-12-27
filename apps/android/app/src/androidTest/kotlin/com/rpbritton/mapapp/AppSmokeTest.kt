@@ -23,7 +23,6 @@ class AppSmokeTest {
         compose.onAllNodesWithText("Routes").onFirst().assertIsDisplayed()
         compose.onNodeWithContentDescription("Settings").performClick()
         compose.onNodeWithText("profiles.yaml").assertIsDisplayed()
-        compose.onNodeWithText("MAP DATA").assertExists()
         compose.onNodeWithText("STORAGE").assertExists()
     }
 }

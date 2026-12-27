@@ -74,11 +74,16 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingExport by remember { mutableStateOf<Pair<String, String>?>(null) }
-    var pendingMapSource by remember { mutableStateOf<String?>(null) }
     var yamlEditorKey by remember { mutableStateOf<String?>(null) }
     var yamlText by remember { mutableStateOf("") }
     var yamlError by remember { mutableStateOf<String?>(null) }
     var savingYaml by remember { mutableStateOf(false) }
+    var pendingBackup by remember { mutableStateOf<ByteArray?>(null) }
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "dev"
+    }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -104,12 +109,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
     }
 
-    val mapImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        val source = pendingMapSource
-        pendingMapSource = null
-        if (uri != null && source != null) viewModel.importMapData(source, uri)
-    }
-
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/yaml")) { uri: Uri? ->
         val payload = pendingExport
         pendingExport = null
@@ -121,6 +120,38 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     }.isSuccess
                 }
                 snackbarHostState.showSnackbar(if (ok) "Exported ${payload.first}" else "Export failed")
+            }
+        }
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
+        val payload = pendingBackup
+        pendingBackup = null
+        if (uri != null && payload != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(payload) }
+                    }.isSuccess
+                }
+                snackbarHostState.showSnackbar(if (ok) "Backup exported" else "Backup export failed")
+            }
+        }
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }.getOrNull()
+                }
+                if (bytes != null) {
+                    viewModel.restoreBackup(bytes)
+                } else {
+                    snackbarHostState.showSnackbar("Could not read that backup file")
+                }
             }
         }
     }
@@ -229,48 +260,6 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            item(key = "map_data") {
-                SectionCard {
-                    Column {
-                        Text("MAP DATA", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(8.dp))
-                        val labels = listOf(
-                            "basemap" to "Basemap (OpenMapTiles)",
-                            "osm" to "OSM overlay (trails, POIs)",
-                            "dem" to "Terrain DEM",
-                            "contours" to "Contours",
-                        )
-                        for ((source, label) in labels) {
-                            val imported = state.mapSources[source]
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(label, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        imported?.let { "Imported · ${RouteFormat.bytes(it.bytes)}" }
-                                            ?: "Profile URL or bundled sample data",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (imported != null) {
-                                    TextButton(onClick = { viewModel.removeMapData(source) }) { Text("Remove") }
-                                }
-                                TextButton(onClick = {
-                                    pendingMapSource = source
-                                    mapImportLauncher.launch(arrayOf("*/*"))
-                                }) { Text("Import") }
-                            }
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Import region .mbtiles archives, or set map.basemap_url, overlay_url, terrain_url and contours_url in profiles.yaml. The basemap uses OpenMapTiles layers; the overlay pack supplies trails, POIs and water points.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -402,21 +391,41 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                 }
             }
 
-            item(key = "samples") {
+            item(key = "backup") {
                 SectionCard {
                     Column {
-                        Text("SAMPLE DATA", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(8.dp))
+                        Text("BACKUP", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        Text("Routes + profiles.yaml", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(4.dp))
                         Text(
-                            "Sample routes are not installed automatically. Import the bundled Blackstrap and Highland GPX routes only when you want to try the app.",
+                            "One .zip with every route GPX and your profiles file. Restore keeps existing routes and replaces profiles.yaml from the backup.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(10.dp))
-                        FilledTonalButton(onClick = viewModel::importSampleRoutes, shape = CircleShape) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Import sample routes")
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = {
+                                    viewModel.exportBackup { fileName, bytes ->
+                                        pendingBackup = bytes
+                                        backupExportLauncher.launch(fileName)
+                                    }
+                                },
+                                shape = CircleShape,
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Export backup")
+                            }
+                            OutlinedButton(
+                                onClick = { backupImportLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+                                shape = CircleShape,
+                            ) {
+                                Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Restore backup")
+                            }
                         }
                     }
                 }
@@ -427,7 +436,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Column {
                         Text("ABOUT", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(8.dp))
-                        Text("map-app 0.1.0", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("map-app $appVersion", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Offline-first outdoor map configured by profiles.yaml. Map data © OpenStreetMap contributors. Terrain: Mapzen / AWS Elevation Tiles.",

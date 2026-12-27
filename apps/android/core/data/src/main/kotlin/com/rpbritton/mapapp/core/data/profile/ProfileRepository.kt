@@ -76,6 +76,24 @@ class ProfileRepository(
         }
     }
 
+    /** Raw app-private `profiles.yaml` document, for full backups. Null if no user overrides exist. */
+    suspend fun exportUserYaml(): String? = withContext(io) {
+        if (!userFile.isFile) return@withContext null
+        runCatching { userFile.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /** Replaces the app-private `profiles.yaml` from a backup after validating the merged catalog. */
+    suspend fun restoreUserYaml(yaml: String): Result<Unit> = withContext(io) {
+        runCatching {
+            require(yaml.isNotBlank()) { "profiles.yaml is empty" }
+            val doc = ProfilesYaml.decodeUserDocument(yaml, difficultyMappingsYaml)
+            combinedCatalog(doc.profiles, doc.hiddenKeys)
+            writeDocument(doc.profiles, doc.hiddenKeys)
+            reload()
+            Unit
+        }
+    }
+
     /** Replaces one visible profile from YAML (built-ins become user overrides) and reloads. */
     suspend fun replaceProfileYaml(key: String, yaml: String): Result<SportProfile> = withContext(io) {
         runCatching {

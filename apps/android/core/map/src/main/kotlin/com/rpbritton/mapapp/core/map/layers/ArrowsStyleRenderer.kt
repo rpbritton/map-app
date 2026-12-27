@@ -22,9 +22,10 @@ object ArrowsStyleRenderer : MapLayerStyleRenderer {
         val layerJson = context.rewriteLayer(
             template,
             "${layer.id}-trail-direction-arrows",
+            newSource = "basemap",
             filter = filterFor(arrows.attribute),
         ) { obj ->
-            var updated = obj + ("source-layer" to JsonPrimitive(arrows.vectorLayer))
+            val updated = obj + ("source-layer" to JsonPrimitive("transportation"))
             val layout = LinkedHashMap<String, JsonElement>(updated["layout"]?.jsonObject.orEmpty())
             arrows.spacingPx?.let { layout["symbol-spacing"] = JsonPrimitive(it) }
             layout["icon-image"] = JsonPrimitive(icon)
@@ -32,10 +33,10 @@ object ArrowsStyleRenderer : MapLayerStyleRenderer {
                 layout["icon-size"] = MapStyleJson.scaleZoomInterpolate(it, arrows.iconSizeScale)
             }
             layout["icon-rotate"] = rotateFor(arrows.attribute)
-            updated = JsonObject(updated + ("layout" to JsonObject(layout)))
-            val paint = LinkedHashMap<String, JsonElement>(updated["paint"]?.jsonObject.orEmpty())
+            val withLayout = JsonObject(updated + ("layout" to JsonObject(layout)))
+            val paint = LinkedHashMap<String, JsonElement>(withLayout["paint"]?.jsonObject.orEmpty())
             paint["icon-opacity"] = JsonPrimitive(arrows.opacity.coerceIn(0.0, 1.0))
-            JsonObject(updated + ("paint" to JsonObject(paint)))
+            JsonObject(withLayout + ("paint" to JsonObject(paint)))
         }
         context.overlayLayers += layerJson
     }
@@ -51,6 +52,15 @@ object ArrowsStyleRenderer : MapLayerStyleRenderer {
             add(JsonPrimitive("=="))
             add(buildJsonArray { add(JsonPrimitive("geometry-type")) })
             add(JsonPrimitive("LineString"))
+        })
+        add(buildJsonArray {
+            add(JsonPrimitive("match"))
+            add(buildJsonArray { add(JsonPrimitive("get")); add(JsonPrimitive("class")) })
+            add(JsonPrimitive("path"))
+            add(JsonPrimitive(true))
+            add(JsonPrimitive("track"))
+            add(JsonPrimitive(true))
+            add(JsonPrimitive(false))
         })
         add(buildJsonArray {
             add(JsonPrimitive("has"))

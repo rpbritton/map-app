@@ -121,8 +121,8 @@ fun MapScreen(
 
     val catalog = state.catalog ?: return
     val controller = rememberMapController()
-    var hasFittedOnce by rememberSaveable { mutableStateOf(false) }
-    var cameraRestored by rememberSaveable { mutableStateOf(false) }
+    var fittedStyle by remember { mutableStateOf(-1) }
+    var cameraStyle by remember { mutableStateOf(-1) }
     var cameraBounds by remember { mutableStateOf<GeoBounds?>(null) }
     var locationPermission by remember { mutableStateOf(hasLocationPermission(context)) }
     var askedLocationOnce by remember { mutableStateOf(false) }
@@ -148,6 +148,11 @@ fun MapScreen(
     }
     DisposableEffect(Unit) {
         onDispose { locationRepository.stop() }
+    }
+    DisposableEffect(controller) {
+        onDispose {
+            if (controller.isStyleReady) controller.currentCamera()?.let(viewModel::saveMapCamera)
+        }
     }
 
     val styleSource = remember { AssetStyleSource(context) }
@@ -204,30 +209,33 @@ fun MapScreen(
         controller.setWaypoints(MapGeoJson.waypoints(track?.waypoints.orEmpty()))
     }
 
-   // Restore the saved map camera once settings are ready. If there is none, first-fit the
-   // selected (or all) routes below.
+   // Restore the saved map camera once per style load. Style reloads (e.g. difficulty mapping
+   // changing with the map region) must re-apply the camera after MapLibre resets the style.
    LaunchedEffect(controller.styleGeneration, state.settingsLoaded, state.settings.mapCamera, focusRouteId) {
-       if (!controller.isStyleReady || !state.settingsLoaded || cameraRestored || focusRouteId != null) return@LaunchedEffect
+       if (!controller.isStyleReady || !state.settingsLoaded || focusRouteId != null) return@LaunchedEffect
+       if (cameraStyle == controller.styleGeneration) return@LaunchedEffect
        state.settings.mapCamera?.let {
            controller.restoreCamera(it)
-           hasFittedOnce = true
+           fittedStyle = controller.styleGeneration
        }
-       cameraRestored = true
+       cameraStyle = controller.styleGeneration
    }
 
-   // First fit once all tracks are available and no saved camera was restored.
+   // First fit once tracks are available and no saved camera was restored for this style load.
    LaunchedEffect(
        controller.styleGeneration,
        state.tracks.size,
        state.settingsLoaded,
-       cameraRestored,
+       cameraStyle,
        state.selectedRouteId,
    ) {
-       if (!controller.isStyleReady || state.tracks.isEmpty() || hasFittedOnce || !cameraRestored) return@LaunchedEffect
+       if (!controller.isStyleReady || state.tracks.isEmpty() || cameraStyle != controller.styleGeneration ||
+           fittedStyle == controller.styleGeneration
+       ) return@LaunchedEffect
        val bounds = state.selectedRoute?.bounds ?: unionBounds(state.routes.map { it.bounds })
        if (bounds != null) {
            controller.fitBounds(bounds, paddingDp = 44, animate = false, bottomPaddingExtraDp = 90 + bottomPaddingDp)
-           hasFittedOnce = true
+           fittedStyle = controller.styleGeneration
        }
    }
 
@@ -266,8 +274,8 @@ fun MapScreen(
         val route = state.routes.firstOrNull { it.id == focus } ?: return@LaunchedEffect
         viewModel.selectRoute(focus)
         controller.fitBounds(route.bounds, paddingDp = 44, animate = true, bottomPaddingExtraDp = routeFitExtraDp)
-        cameraRestored = true
-        hasFittedOnce = true
+        cameraStyle = controller.styleGeneration
+        fittedStyle = controller.styleGeneration
         onFocusConsumed()
     }
 
@@ -306,7 +314,9 @@ fun MapScreen(
             maxTilt = profile.mapTheme.maxTilt,
             onCameraIdle = { bounds -> cameraBounds = bounds },
             onCameraState = { camera ->
-                if (cameraRestored && state.settingsLoaded) viewModel.saveMapCamera(camera)
+                if (cameraStyle == controller.styleGeneration && state.settingsLoaded) {
+                    viewModel.saveMapCamera(camera)
+                }
             },
             onMapClick = { latLng ->
                 val waypoint = controller.waypointIndexAt(latLng)?.let { index ->
@@ -401,7 +411,7 @@ fun MapScreen(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
             Text(
-                text = "© OpenStreetMap · Terrain DEM",
+                text = "© OpenMapTiles · © OpenStreetMap · Tiles by OSM US · Terrain DEM",
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             )

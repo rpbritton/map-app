@@ -66,37 +66,39 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   `arrows` configures vector layer, attribute, colours, spacing, opacity and size. The `segments`
   layer kind is currently disabled in code (its model/renderer/editor modules are kept for a later
   iteration); YAML with `kind: segments` is rejected and legacy saved stacks drop it.
-- **Separate basemap and OSM overlay sources.** The `basemap` layer renders OpenMapTiles schema
-  (OpenFreeMap by default: `https://tiles.openfreemap.org/planet` TileJSON, or any compatible
-  XYZ template / imported OpenMapTiles MBTiles). The `trails`, `pois` and `arrows` layers read a
-  separate custom overlay pack (`osm` source: bundled sample `vector.mbtiles`, imported
-  `osm.mbtiles` produced by Geofabrik + Planetiler, or profile `map.overlay_url`). Both vector
-  sources are fetched through the local tile server and cached/offline-pinned like other sources.
+- **OpenFreeMap source.** The `basemap` layer renders the OpenMapTiles schema from its `tile_url`
+  (default `https://tiles.openfreemap.org/planet` TileJSON, or any compatible XYZ/TileJSON URL).
+- **OSM US Sourdough trails.** The `trails` layer has its own `tile_url` (default OSM US
+  Sourdough `https://tiles.openstreetmap.us/vector/sourdough.json`) whose `highways` layer carries
+  trail names plus `mtb:scale`, `mtb:scale:imba` and `sac_scale`. `arrows` and `pois` stay on
+  the basemap source. All tiles go through the local tile server and are cached/offline-pinned
+  like other sources. Attribution: **Tiles by OSM US** / © OpenStreetMap contributors.
 - **Profile map/offline theme.** Profile YAML owns `map:` (base style asset, sprite,
-  `basemap_url` / `overlay_url` / `terrain_url` / `contours_url` templates or TileJSON URLs and
-  attributions, hillshade and tilt limits, selected-trail highlight, marker/trail/waypoint/preview
-  colours, waypoint icon overrides) and `offline:` (buffer range/default, basemap/OSM/terrain/
-  contour zoom ranges and size estimates). Imported region MBTiles for basemap/OSM overlay/DEM/
-  contours are managed under Settings → Map data and take precedence over profile URLs; changing
-  map data revises style URLs and resets stale offline caches. Settings → **Edit active profile
-  YAML** edits profile presets, map/offline blocks, POI categories and layers with validation
-  before saving.
-- **Map state persists.** The selected route, map camera (target/zoom/bearing/tilt) and last tab
-  are saved; relaunching returns to the same Map view (or tab). The map view falls back to fitting
-  the selected route when no camera was saved.
-- **Offline corridors.** Toggle a route offline to cache basemap, OSM overlay, terrain, contours
-  and every raster source across all profiles regardless of visibility using the largest profile buffer and configured core/overlay
+  optional `terrain_url`, attributions, hillshade and tilt limits, selected-trail highlight,
+  marker/trail/waypoint/preview colours, waypoint icon overrides) and `offline:` (buffer
+  range/default, basemap/terrain zoom ranges and size estimates). Changing a layer/map URL revises
+  style URLs and resets stale offline caches. Settings → **Edit active profile YAML** edits profile
+  presets, map/offline blocks, POI categories and layers with validation before saving.
+ - **Map state persists.** The selected route, map camera (target/zoom/bearing/tilt), last tab and
+  last map-source revision are saved; relaunching returns to the same Map view (or tab). Changing a
+  map source URL preserves offline-enabled routes and re-queues their corridor downloads instead of
+  silently turning them off.
+- **Offline corridors.** Toggle a route offline to cache basemap, terrain and every raster source
+  across all profiles regardless of visibility using the largest profile buffer and configured core/raster
   zoom ranges. One SQLite tile store is shared with ref-counted pins and LRU browse-cache cleanup.
   Settings shows offline routes with retry/cancel/clear, a **Clear all** action, stale-data cleanup
   and a 64/128/256 MB browse-cache limit.
+- **Backup / restore.** Settings → **Backup** exports one `.zip` containing `profiles.yaml` and
+  every route GPX with its display metadata. Restoring keeps existing routes and replaces the
+  app-private `profiles.yaml`; offline caches are device-local and are not included.
 - **One profiles file.** Settings is concise and global: `profiles.yaml` shows counts/active
   profile with **Import profiles.yaml** / **Export** / **Edit active profile YAML**, imported
-  profiles are listed with delete, plus map data, tile storage stats, sample-route import and
-  about info. Built-ins live in the bundled `profiles.yaml`; custom profiles, built-in overrides
+  profiles are listed with delete, plus tile storage stats and about info. Built-ins live in the
+  bundled `profiles.yaml`; custom profiles, built-in overrides
   and removals are stored together in one app-private `profiles.yaml`, never separate files.
   Profiles can also be added, renamed or removed at the bottom of Map → Layer settings.
-- **Trails, routes, GPX waypoints and elevation.** Trail tap stitches OSM ways and samples the
-  bundled DEM; route cards show distance/ascent with a scrubbable/zoomable elevation profile;
+- **Trails, routes, GPX waypoints and elevation.** Trail tap stitches OSM ways and samples
+  terrain elevation; route cards show distance/ascent with a scrubbable/zoomable elevation profile;
   waypoints render as small symbol-only pins; selected trails get a translucent rating-colour
   halo and a compact card.
 - **Map chrome.** The map renders edge-to-edge under a floating pill navigation bar. Right-side
@@ -125,43 +127,30 @@ apps/android/
   feature/map/         Map screen, layer settings sheet + per-kind editors, login WebView
   feature/routes/      Routes library, import, offline controls, share
   feature/settings/    Global settings: profiles.yaml, storage/cache, about
-packages/spec/         profiles.yaml, difficulty-mappings.yaml, tile/segments schemas
-tools/tiles/           Planetiler profile, DEM/contour builders, sample data scripts
+packages/spec/         profiles.yaml, difficulty-mappings.yaml, segments schema
+tools/tiles/           Optional legacy tile/sprite build scripts
 ```
 
 `core/data/DataGraph.kt` is the composition root. `TileUpstream` and
-`OverlayTileSourceProvider` isolate tile sources; bundled MBTiles can be swapped for remote XYZ
-endpoints without touching the map or repository code.
-
-## Sample data
-
-Sample routes are **not installed automatically**; import them explicitly from Settings → Sample
-data. The bundled offline sample covers **Blackstrap Hill / Falmouth and East Windham, Maine** plus
-**Highland Mountain Bike Park, Northfield, New Hampshire**:
-
-- `assets/demo/tiles/vector.mbtiles` — OSM vector trails/roads/water/POIs with difficulty tags.
-- `assets/demo/tiles/dem.mbtiles` and `contours.mbtiles` — Terrarium DEM and contour tiles.
-- Bundled GPX routes (`Blackstrap Updraft Loop`, `Greenline Flow`, `Happy Cats Ridge`,
-  `Highland Park Loop`) with sample waypoints.
-- `assets/demo/segments.geojson` — dormant segment fixture kept for a future segments-layer
-  iteration (the layer kind is disabled).
-- `tools/tiles/demo/{blackstrap,highland}-difficulty.tsv` enrich the sample builds with curated
-  difficulty ratings (Highland verified against official maps: ODB/ODC/Maiden Voyage/Faux Pine
-  double black, etc.). Demo overrides replace both STS and IMBA values.
+`OverlayTileSourceProvider` isolate tile sources. No map tiles, routes or sample data are bundled
+in the APK; all map data comes from the configured URLs.
 
 ## Verification
 
 Run: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew testDebugUnitTest :app:assembleDebug :app:assembleRelease`
 
-CI runs the same checks in `.github/workflows/android.yml`. Release builds enable R8/resource
-shrinking and use `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`)
-or `MAPAPP_STORE_FILE` / `MAPAPP_STORE_PASSWORD` / `MAPAPP_KEY_ALIAS` / `MAPAPP_KEY_PASSWORD` when
-present; otherwise they produce an unsigned release APK.
+ CI runs the same checks in `.github/workflows/android.yml`. Release builds enable R8/resource
+ shrinking and use `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`)
+ or `MAPAPP_STORE_FILE` / `MAPAPP_STORE_PASSWORD` / `MAPAPP_KEY_ALIAS` / `MAPAPP_KEY_PASSWORD` when
+ present; otherwise they produce an unsigned release APK. See `apps/android/keystore.properties.example`;
+ keep the release keystore and passwords backed up because future APK updates must use the same
+ signing key (switching keys requires uninstalling and loses local app data).
 
 - Unit tests cover model/map/data: profile parsing/anchors, profile YAML replacement, map source
   resolution/revision and imported data, generic raster URL-derived cache keys, POI colours,
   segments cleanup/auth behavior for the dormant code, style composition, offline planning,
-  route rename/delete/cache reset, and settings persistence.
+   route rename/delete/cache reset, backup archive round trips, Room v1→v2 migration, and settings
+   persistence.
 - Instrumented Compose smoke test: `apps/android/app/src/androidTest/.../AppSmokeTest.kt`.
 - Emulator (API 35, SwiftShader):
   - Relaunch restored the Map tab, `Blackstrap Updraft Loop` route and saved camera.
@@ -176,10 +165,11 @@ present; otherwise they produce an unsigned release APK.
 
 ## Limitations
 
-- The default basemap is worldwide OpenFreeMap (OpenMapTiles schema); the bundled custom overlay
-  pack (trail difficulty, POIs, water points) covers the sample regions only. Import regional
-  overlay/basemap MBTiles under Settings → Map data or set `map.basemap_url` / `overlay_url` /
-  `terrain_url` / `contours_url` in `profiles.yaml`.
+- Basemap tiles come from OpenFreeMap (`https://tiles.openfreemap.org/planet`), trail vectors from
+  OSM US Sourdough (`https://tiles.openstreetmap.us/vector/sourdough.json`), and terrain from AWS
+  Terrarium tiles. Sourdough `highways` carries `mtb:scale`, `mtb:scale:imba` and `sac_scale`;
+  difficulty coverage still depends on OSM contributors tagging trails. Change `tile_url` on the
+  `trails`/`basemap` layers or `terrain_url` in `map:` to use another compatible source.
 - Strava heatmap access is an unofficial personal integration and can change; cached tiles are for
   personal offline use only, not redistribution. Public low-res Strava tiles stop at z11;
   authenticated tiles use z11–15 and are overzoomed above z15.

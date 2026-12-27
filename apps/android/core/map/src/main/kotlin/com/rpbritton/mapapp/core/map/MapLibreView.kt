@@ -288,67 +288,55 @@ class MapController {
         }
         if (hitFeatures.isEmpty()) return null
         val feature = hitFeatures.firstOrNull { !it.getStringProperty("name").isNullOrBlank() } ?: hitFeatures.first()
+        val featureClass = feature.getStringProperty("highway")
         val trail = TrailFeature(
             name = feature.getStringProperty("name")?.takeIf { it.isNotBlank() },
-            trailClass = feature.getStringProperty("class"),
+            trailClass = featureClass,
             surface = feature.getStringProperty("surface"),
-            mtbScale = feature.getNumberProperty("mtb_scale")?.toInt(),
-            imba = feature.getNumberProperty("imba")?.toInt(),
-            sac = feature.getStringProperty("sac"),
-            oneway = feature.getNumberProperty("oneway")?.toInt(),
+            mtbScale = (feature.getStringProperty("mtb:scale") ?: feature.getNumberProperty("mtb:scale")?.toString())
+                ?.toIntOrNull(),
+            imba = (feature.getStringProperty("mtb:scale:imba") ?: feature.getNumberProperty("mtb:scale:imba")?.toString())
+                ?.toIntOrNull(),
+            sac = feature.getStringProperty("sac_scale"),
+            oneway = parseOneway(feature.getStringProperty("oneway") ?: feature.getNumberProperty("oneway")?.toString()),
             incline = feature.getStringProperty("incline"),
-            visibility = feature.getStringProperty("visibility"),
+            visibility = feature.getStringProperty("trail_visibility"),
         )
-        val tappedPoints = parseLinePoints(feature.geometry()?.toJson())
-        val geometryJson = feature.geometry()?.toJson()
-        // Vector tiles clip ways at tile boundaries and OSM splits named trails into multiple ways.
-        // Rebuild the connected whole trail from all loaded source features sharing id or name.
-        val osmId = feature.getNumberProperty("osm_id")?.toLong()
-        val name = trail.name
+        val featureGeometry = feature.geometry()?.toJson()
+        val selectedComponents = TrailGeometryStitcher.parseComponents(featureGeometry)
+        val tappedPoints = TrailGeometryStitcher.nearestComponent(selectedComponents, latLng)
+        val source = style?.getSourceAs<VectorSource>("trails")
+        // Sourdough `highways` carries names and difficulty tags directly; stitch same-name/class
+        // pieces (or endpoint-connected unnamed pieces) to cover tile-clipped ways.
         val related = runCatching {
-            style?.getSourceAs<VectorSource>("base")
-                ?.querySourceFeatures(arrayOf("trail"), null)
+            source?.querySourceFeatures(arrayOf("highways"), null)
                 .orEmpty()
                 .filter { candidate ->
                     TrailGeometryStitcher.isRelated(
-                        selectedOsmId = osmId,
-                        selectedName = name,
-                        selectedClass = trail.trailClass,
-                        candidateOsmId = candidate.getNumberProperty("osm_id")?.toLong(),
+                        selectedOsmId = null,
+                        selectedName = trail.name,
+                        selectedClass = featureClass,
+                        candidateOsmId = null,
                         candidateName = candidate.getStringProperty("name"),
-                        candidateClass = candidate.getStringProperty("class"),
+                        candidateClass = candidate.getStringProperty("highway"),
                     )
                 }
-                .mapNotNull { candidate -> parseLinePoints(candidate.geometry()?.toJson()) }
-        }.getOrDefault(emptyList())
+                .flatMap { candidate -> TrailGeometryStitcher.parseComponents(candidate.geometry()?.toJson()) }
+        }.getOrDefault(emptyList()) + selectedComponents
         val points = if (tappedPoints.size >= 2) {
             TrailGeometryStitcher.stitch(tappedPoints, related)
         } else {
             tappedPoints
         }
-        val mergedGeometry = if (points.size >= 2) MapGeoJson.lineString(points) ?: geometryJson else geometryJson
+        val mergedGeometry = if (points.size >= 2) MapGeoJson.lineString(points) ?: featureGeometry else featureGeometry
         return MapTrailHit(trail, mergedGeometry, points)
     }
 
-    private fun parseLinePoints(geometryJson: String?): List<LatLng> {
-        if (geometryJson.isNullOrBlank()) return emptyList()
-        return runCatching {
-            val obj = Json.parseToJsonElement(geometryJson).jsonObject
-            val coordinates = obj["coordinates"]!!.jsonArray
-            when (obj["type"]!!.jsonPrimitive.content) {
-                "LineString" -> coordinates.map { point ->
-                    val arr = point.jsonArray
-                    LatLng(arr[1].jsonPrimitive.double, arr[0].jsonPrimitive.double)
-                }
-                "MultiLineString" -> coordinates.flatMap { line ->
-                    line.jsonArray.map { point ->
-                        val arr = point.jsonArray
-                        LatLng(arr[1].jsonPrimitive.double, arr[0].jsonPrimitive.double)
-                    }
-                }
-                else -> emptyList()
-            }
-        }.getOrDefault(emptyList())
+    private fun parseOneway(raw: String?): Int? = when (raw?.trim()?.lowercase()) {
+        "yes", "true", "1" -> 1
+        "-1" -> -1
+        "no", "false", "0" -> 0
+        else -> raw?.trim()?.toIntOrNull()
     }
 
     private fun tapRect(m: MapLibreMap, latLng: LatLng, radiusDp: Float = 14f, topExtraDp: Float = 0f): RectF? {

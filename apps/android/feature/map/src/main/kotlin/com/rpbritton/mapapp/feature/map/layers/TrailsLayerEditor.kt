@@ -1,10 +1,14 @@
 package com.rpbritton.mapapp.feature.map.layers
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,7 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 import com.rpbritton.mapapp.core.designsystem.components.SettingSwitchRow
+import com.rpbritton.mapapp.core.model.MapThemeConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
 
@@ -27,6 +33,19 @@ object TrailsLayerEditor : LayerEditor {
     override fun Content(scope: LayerEditorScope) {
         val config = scope.config as TrailsLayerConfig
         val onConfig: (TrailsLayerConfig) -> Unit = { scope.onConfig(it) }
+        Column {
+            Text(
+                "Source: ${config.tileUrl ?: MapThemeConfig.DEFAULT_TRAILS_URL}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "OSM US Sourdough schema · edit tile_url in profiles.yaml or layer YAML",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         SettingSwitchRow(
             icon = Icons.Rounded.AltRoute,
             title = "Trail labels",
