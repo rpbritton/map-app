@@ -146,6 +146,21 @@ Run: `JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 ./gradlew testDebugUnitTest :
  keep the release keystore and passwords backed up because future APK updates must use the same
  signing key (switching keys requires uninstalling and loses local app data).
 
+### Releasing
+
+Release workflow: `.github/workflows/release.yml`. Add repository secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and
+`ANDROID_KEY_PASSWORD`, then push a `v*` tag:
+
+```bash
+git tag v0.3.0
+git push origin v0.3.0
+```
+
+The workflow builds/tests the signed release APK, verifies the signature with `apksigner`, and
+publishes `map-app-<tag>.apk` plus its SHA-256 to a GitHub Release. Version name comes from the
+tag; `versionCode` is `1000 +` the workflow run number.
+
 - Unit tests cover model/map/data: profile parsing/anchors, profile YAML replacement, map source
   resolution/revision and imported data, generic raster URL-derived cache keys, POI colours,
   segments cleanup/auth behavior for the dormant code, style composition, offline planning,
