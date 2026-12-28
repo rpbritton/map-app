@@ -46,13 +46,14 @@ class TileHttpServerTest {
         startServer(overlayKey = { provider, hash -> "overlay:$provider:$hash" })
     }
 
-    private fun startServer(overlayKey: (String, String) -> String?) {
+    private fun startServer(overlayKey: (String, String) -> String?, isOnline: () -> Boolean = { true }) {
         server = TileHttpServer(
             tileStore = store,
             upstream = upstream,
             glyphs = glyphs,
             sprites = sprites,
             overlaySourceKey = overlayKey,
+            isOnline = isOnline,
         )
         server.start()
     }
@@ -132,6 +133,20 @@ class TileHttpServerTest {
         assertThat(store.stats().totalTiles).isEqualTo(0)
         // Overlay requests are resolved through the alias to the active provider source key.
         assertThat(requested.single().source).isEqualTo("overlay:test:h1")
+    }
+
+    @Test
+    fun `offline uncached tiles return 404 without calling upstream but cached tiles still serve`() {
+        val cached = TileKey("base", TileCoord(14, 1, 2))
+        store.put(cached, TileData(byteArrayOf(7, 8), TileFormat.MVT, gzip = false))
+        server.stop()
+        startServer(overlayKey = { _, _ -> null }, isOnline = { false })
+        val hit = get("/tiles/base/14/1/2.pbf")
+        assertThat(hit.code).isEqualTo(200)
+        assertThat(hit.body).isEqualTo(byteArrayOf(7, 8))
+        val miss = get(tilePath)
+        assertThat(miss.code).isEqualTo(404)
+        assertThat(requested).isEmpty()
     }
 
     @Test

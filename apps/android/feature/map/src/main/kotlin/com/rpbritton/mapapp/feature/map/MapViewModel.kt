@@ -12,6 +12,7 @@ import com.rpbritton.mapapp.core.data.profile.TrailProfileProvider
 import com.rpbritton.mapapp.core.data.route.RouteRepository
 import com.rpbritton.mapapp.core.data.settings.SettingsRepository
 import com.rpbritton.mapapp.core.model.AppSettings
+import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.GpxTrack
 import com.rpbritton.mapapp.core.model.GpxWaypoint
@@ -246,6 +247,11 @@ class MapViewModel(
     fun setOfflineBufferKm(km: Int) {
         val profileKey = _state.value.profile?.key ?: return
         viewModelScope.launch { settingsRepository.setOfflineBufferKm(profileKey, km) }
+    }
+
+    fun setUnits(units: DistanceUnits) {
+        val profileKey = _state.value.profile?.key ?: return
+        viewModelScope.launch { settingsRepository.setUnits(profileKey, units) }
     }
 
     fun setLayerEnabled(id: String, enabled: Boolean) = updateLayers { layers ->

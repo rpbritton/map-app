@@ -56,8 +56,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.rpbritton.mapapp.core.designsystem.components.PillSegmentedRow
 import com.rpbritton.mapapp.core.designsystem.components.SportProfileSelector
 import com.rpbritton.mapapp.core.designsystem.components.StatusChip
+import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.ProfileSettings
 import com.rpbritton.mapapp.core.model.RasterColorPreset
@@ -78,8 +80,10 @@ internal fun LayersSheetContent(
     catalog: SportProfileCatalog,
     selectedProfile: SportProfile,
     layers: List<MapLayerInstance>,
+    units: DistanceUnits,
     offlineBufferKm: Int,
     onSportProfile: (SportProfile) -> Unit,
+    onUnits: (DistanceUnits) -> Unit,
     onOfflineBuffer: (Int) -> Unit,
     onToggleLayer: (String, Boolean) -> Unit,
     onMoveLayer: (String, Int) -> Unit,
@@ -160,11 +164,21 @@ internal fun LayersSheetContent(
             bufferKm = offlineBufferKm,
             minBuffer = selectedProfile.offline.bufferMinKm,
             maxBuffer = selectedProfile.offline.bufferMaxKm,
+            units = units,
             onBufferKm = onOfflineBuffer,
         )
         Spacer(Modifier.height(18.dp))
         Text("PROFILE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(6.dp))
+        Text("UNITS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        PillSegmentedRow(
+            options = listOf("Metric (km, m)", "Imperial (mi, ft)"),
+            selectedIndex = if (units == DistanceUnits.IMPERIAL) 1 else 0,
+            onSelected = { index -> onUnits(if (index == 1) DistanceUnits.IMPERIAL else DistanceUnits.METRIC) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(10.dp))
         SportProfileSelector(
             profiles = catalog.profiles,
             selectedKey = selectedProfile.key,
@@ -303,6 +317,7 @@ private fun OfflineBufferControl(
     bufferKm: Int,
     minBuffer: Int,
     maxBuffer: Int,
+    units: DistanceUnits,
     onBufferKm: (Int) -> Unit,
 ) {
     var pending by rememberSaveable(profileKey) { mutableIntStateOf(bufferKm) }
@@ -317,7 +332,12 @@ private fun OfflineBufferControl(
             steps = maxBuffer - minBuffer - 1,
             modifier = Modifier.weight(1f),
         )
-        Text("$pending km", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(52.dp))
+        val label = if (units == DistanceUnits.IMPERIAL) {
+            String.format(java.util.Locale.US, "%.1f mi", pending / 1.609344)
+        } else {
+            "$pending km"
+        }
+        Text(label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(60.dp))
     }
     Text(
         "Profile-specific threshold. Routes saved offline cache every profile using the largest configured buffer.",

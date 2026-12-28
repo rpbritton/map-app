@@ -79,6 +79,7 @@ class GenericOverlayProvider(
                     .replace("{z}", z.toString())
                     .replace("{x}", x.toString())
                     .replace("{y}", y.toString())
+                if ('{' in url) return@withContext null
                 waitForRateLimit()
                 val request = Request.Builder()
                     .url(url)

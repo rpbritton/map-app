@@ -360,6 +360,7 @@ private fun RouteCard(
         )
     }
     val routeConfig = remember(layers) { layers.activeRouteConfig() }
+    val units = settings.unitsFor(profile)
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -429,9 +430,9 @@ private fun RouteCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
-                RouteStatsInline(route)
-                Spacer(Modifier.height(6.dp))
+                 Spacer(Modifier.height(8.dp))
+                 RouteStatsInline(route, units)
+                 Spacer(Modifier.height(6.dp))
                 OfflineToggleRow(
                     route = route,
                     onToggle = onToggleOffline,

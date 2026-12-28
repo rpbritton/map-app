@@ -26,6 +26,8 @@ data class SportProfile(
     val offline: ProfileOfflineConfig = ProfileOfflineConfig(),
     /** Selectable POI categories (`poi_categories:`), mapping OSM kinds to icons/colours. */
     val poiCategories: List<PoiCategoryDef> = PoiCategories.defaults,
+    /** Distance/elevation display units (`units:`), overridable per device in settings. */
+    val units: DistanceUnits = DistanceUnits.METRIC,
 )
 
 data class SportLegend(
@@ -218,6 +220,9 @@ class SportProfileCatalog(
                 mapTheme = root.optMap("map").takeIf { it.raw.isNotEmpty() }?.let(::parseMapTheme) ?: MapThemeConfig(),
                 offline = root.optMap("offline").takeIf { it.raw.isNotEmpty() }?.let(::parseOfflineConfig) ?: ProfileOfflineConfig(),
                 poiCategories = poiCategories,
+                units = root.optStr("units")?.let { raw ->
+                    DistanceUnits.parse(raw) ?: error("Profile '${root.str("key")}' units must be metric or imperial")
+                } ?: DistanceUnits.METRIC,
             )
             return ProfileDoc(profile, root.optBool("default") ?: false)
         }
@@ -240,8 +245,8 @@ class SportProfileCatalog(
             selectedTrailWidthScale = (map.optNumber("selected_trail_width_scale") ?: 1.0).toDouble(),
             waypointIconOverrides = map.optMap("waypoint_icons").raw.mapValues { (_, value) -> value?.toString()?.trim().orEmpty() }
                 .filterValues { it.isNotEmpty() },
-            hillshadeFlat = (map.optNumber("hillshade_flat") ?: 0.12).toFloat(),
-            hillshadeTilted = (map.optNumber("hillshade_tilted") ?: 0.46).toFloat(),
+            hillshadeFlat = (map.optNumber("hillshade_flat") ?: 0.18).toFloat(),
+            hillshadeTilted = (map.optNumber("hillshade_tilted") ?: 0.78).toFloat(),
             hillshadeReferenceTilt = (map.optNumber("hillshade_reference_tilt") ?: 55).toFloat(),
             maxTilt = (map.optNumber("max_tilt") ?: 58).toFloat(),
             userLocationColor = map.optStr("user_location_color") ?: "#1E6C88",

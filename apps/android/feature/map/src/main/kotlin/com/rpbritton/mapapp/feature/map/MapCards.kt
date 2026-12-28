@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rpbritton.mapapp.core.designsystem.components.ScrubbableElevationProfile
 import com.rpbritton.mapapp.core.designsystem.components.StatusChip
+import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.ElevationProfile
 import com.rpbritton.mapapp.core.model.ElevationSample
 import com.rpbritton.mapapp.core.model.GpxWaypoint
@@ -51,6 +52,7 @@ internal fun RouteSummaryCard(
     accentColor: Color,
     waypointColor: Color,
     waypointStrokeColor: Color,
+    units: DistanceUnits,
     onFit: () -> Unit,
     onClose: () -> Unit,
     onScrub: (ElevationSample?) -> Unit,
@@ -75,7 +77,7 @@ internal fun RouteSummaryCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${RouteFormat.distance(route.stats.distanceM)} · ${route.stats.ascentM.toInt()} m up",
+                        text = "${RouteFormat.distance(route.stats.distanceM, units)} · ${RouteFormat.ascent(route.stats.ascentM, units)} up",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -98,6 +100,7 @@ internal fun RouteSummaryCard(
                     waypointMarkers = waypointMarkers,
                     waypointColor = waypointColor,
                     waypointStrokeColor = waypointStrokeColor,
+                    units = units,
                     onScrub = onScrub,
                     modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
                 )
@@ -115,6 +118,7 @@ internal fun TrailCard(
     accentColor: Color,
     waypointColor: Color,
     waypointStrokeColor: Color,
+    units: DistanceUnits,
     onScrub: (ElevationSample?) -> Unit,
     onFit: () -> Unit,
     canFit: Boolean,
@@ -178,9 +182,9 @@ internal fun TrailCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        NeutralTag(RouteFormat.distance(trailProfile.distanceM))
+                        NeutralTag(RouteFormat.distance(trailProfile.distanceM, units))
                         if (trailProfile.hasElevation) {
-                            NeutralTag("+${trailProfile.ascentM.toInt()} m / −${trailProfile.descentM.toInt()} m")
+                            NeutralTag(RouteFormat.elevationChange(trailProfile.ascentM, trailProfile.descentM, units))
                         }
                     }
                     if (trailProfile.hasElevation) {
@@ -191,6 +195,7 @@ internal fun TrailCard(
                             chartHeight = 96.dp,
                             waypointColor = waypointColor,
                             waypointStrokeColor = waypointStrokeColor,
+                            units = units,
                             onScrub = onScrub,
                             modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
                         )
@@ -207,6 +212,7 @@ internal fun WaypointCard(
     waypoint: GpxWaypoint,
     color: Color,
     iconOverrides: Map<String, String>,
+    units: DistanceUnits,
     onClose: () -> Unit,
 ) {
     Card(
@@ -247,7 +253,7 @@ internal fun WaypointCard(
             }
             val tags = buildList {
                 waypoint.type?.takeIf { it.isNotBlank() }?.let(::add)
-                waypoint.ele?.let { add("${it.toInt()} m") }
+                waypoint.ele?.let { add(RouteFormat.elevation(it, units)) }
             }
             if (tags.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))

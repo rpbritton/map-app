@@ -33,6 +33,8 @@ data class RasterLayerConfig(
     val requestIntervalMs: Long = 80,
     /** Additional/override HTTP request headers for this layer's session. */
     val requestHeaders: Map<String, String> = emptyMap(),
+    /** Values substituted for `{name}` placeholders in [tileUrl] besides `{z}/{x}/{y}`. */
+    val urlVariables: Map<String, String> = emptyMap(),
 ) : MapLayerConfig {
     override val kind: MapLayerKind get() = MapLayerKind.RASTER
 }
@@ -83,6 +85,9 @@ object RasterLayerType : MapLayerType {
             requestHeaders = settings.optMap("request_headers").raw.entries.associate { (key, value) ->
                 key.trim() to (value?.toString()?.trim().orEmpty())
             }.filter { (key, value) -> key.isNotEmpty() && value.isNotEmpty() },
+            urlVariables = settings.optMap("url_variables").raw.entries.associate { (key, value) ->
+                key.trim() to (value?.toString()?.trim().orEmpty())
+            }.filterKeys { it.isNotEmpty() },
         )
     }
 
@@ -100,6 +105,11 @@ object RasterLayerType : MapLayerType {
         raster.requestHeaders.forEach { (key, value) ->
             require(key.isNotBlank() && value.isNotBlank() && '\n' !in key && '\r' !in key && '\n' !in value && '\r' !in value) {
                 "Raster layer '$id' request_headers must contain non-blank single-line values"
+            }
+        }
+        raster.urlVariables.forEach { (key, _) ->
+            require(key.matches(Regex("[A-Za-z][A-Za-z0-9_]*"))) {
+                "Raster layer '$id' url_variables key '$key' must be an identifier"
             }
         }
     }
@@ -127,6 +137,16 @@ object RasterLayerType : MapLayerType {
             if (raster.offlineMaxZoom != 15) put("offline_max_zoom", raster.offlineMaxZoom)
             if (raster.requestIntervalMs != 80L) put("request_interval_ms", raster.requestIntervalMs)
             if (raster.requestHeaders.isNotEmpty()) put("request_headers", raster.requestHeaders)
+            if (raster.urlVariables.isNotEmpty()) put("url_variables", raster.urlVariables)
         }
     }
+}
+
+/** Substitutes configured `{name}` placeholders while leaving `{z}/{x}/{y}` for the tile fetcher. */
+fun RasterLayerConfig.resolvedTileUrl(): String {
+    var url = tileUrl
+    for ((key, value) in urlVariables) {
+        if (value.isNotEmpty()) url = url.replace("{$key}", value)
+    }
+    return url
 }

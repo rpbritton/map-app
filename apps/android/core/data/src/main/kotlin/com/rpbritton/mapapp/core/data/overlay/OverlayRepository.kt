@@ -4,14 +4,19 @@ import android.content.Context
 import android.webkit.WebSettings
 import com.rpbritton.mapapp.core.data.tiles.OverlayTileSource
 import com.rpbritton.mapapp.core.data.tiles.OverlayTileSourceProvider
+import com.rpbritton.mapapp.core.model.AppSettings
 import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.OverlayProviderConfig
 import com.rpbritton.mapapp.core.model.RasterColorStop
 import com.rpbritton.mapapp.core.model.RasterTileSourceSpec
+import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TrailSegment
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.rasterPresetFor
+import com.rpbritton.mapapp.core.model.layer.resolvedTileUrl
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -50,6 +55,43 @@ class OverlayRepository(
 
     private val _authStates = MutableStateFlow<Map<String, OverlayAuthState>>(emptyMap())
     val authStates: StateFlow<Map<String, OverlayAuthState>> = _authStates.asStateFlow()
+
+    /** Rebuilds auth configs and raster tile sources from all profiles' inline layer settings. */
+    @Synchronized
+    fun updateFrom(settings: AppSettings, catalog: SportProfileCatalog) {
+        val providers = LinkedHashMap<String, OverlayProviderConfig>()
+        val rasters = LinkedHashMap<String, RasterTileSourceSpec>()
+        for (profile in catalog.profiles) {
+            for (layer in settings.layersFor(profile)) {
+                val config = layer.config as? RasterLayerConfig ?: continue
+                if (config.tileUrl.isBlank()) continue
+                val providerId = heatmapAuthProviderId(config.loginUrl, config.cookieDomain)
+                val domain = normalizedCookieDomain(config.loginUrl, config.cookieDomain)
+                if (providerId != null && domain != null) {
+                    val existing = providers[providerId]
+                    providers[providerId] = OverlayProviderConfig(
+                        id = providerId,
+                        name = domain,
+                        loginUrl = existing?.loginUrl ?: config.loginUrl,
+                        cookieDomain = domain,
+                        minRequestIntervalMs = maxOf(existing?.minRequestIntervalMs ?: 0L, config.requestIntervalMs),
+                        requestHeaders = existing?.requestHeaders.orEmpty() + config.requestHeaders,
+                    )
+                }
+                val resolvedTileUrl = config.resolvedTileUrl()
+                val spec = RasterTileSourceSpec(
+                    providerId = providerId,
+                    tileUrl = resolvedTileUrl,
+                    tileFormat = config.tileFormat,
+                    minRequestIntervalMs = config.requestIntervalMs,
+                    requestHeaders = config.requestHeaders,
+                    gradient = profile.rasterPresetFor(config)?.gradient.orEmpty(),
+                )
+                rasters[TileCatalog.overlaySource(providerId, resolvedTileUrl)] = spec
+            }
+        }
+        updateOverlay(providers.values.toList(), rasters.values.toList())
+    }
 
     /** Replaces the provider auth configs and registers every configured inline tile source. */
     @Synchronized

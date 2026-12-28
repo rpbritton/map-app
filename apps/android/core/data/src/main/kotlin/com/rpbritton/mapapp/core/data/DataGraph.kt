@@ -20,19 +20,11 @@ import com.rpbritton.mapapp.core.data.tiles.AssetGlyphSource
 import com.rpbritton.mapapp.core.data.tiles.AssetSpriteSource
 import com.rpbritton.mapapp.core.data.tiles.MapSourceResolver
 import com.rpbritton.mapapp.core.data.tiles.MbtilesElevationSource
+import com.rpbritton.mapapp.core.data.tiles.NetworkMonitor
 import com.rpbritton.mapapp.core.data.tiles.SqliteTileStore
 import com.rpbritton.mapapp.core.data.tiles.TileHttpServer
 import com.rpbritton.mapapp.core.data.tiles.TileStore
-import com.rpbritton.mapapp.core.model.MapThemeConfig
-import com.rpbritton.mapapp.core.model.OverlayProviderConfig
-import com.rpbritton.mapapp.core.model.RasterTileSourceSpec
-import com.rpbritton.mapapp.core.model.TileCatalog
-import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
-import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
-import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
-import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
-import com.rpbritton.mapapp.core.model.layer.rasterPresetFor
-import com.rpbritton.mapapp.core.model.normalizedCookieDomain
+import com.rpbritton.mapapp.core.model.AppSettings
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,11 +67,18 @@ class DataGraph(context: Context) {
     private val routeDao = database.routeDao()
     val tileStore: TileStore = SqliteTileStore(appContext)
 
-    private val mapSourceResolver = MapSourceResolver(httpClient)
+    private val mapSourceResolver = MapSourceResolver(httpClient).also { resolver ->
+        val initialCatalog = profileRepository.catalog.value
+        resolver.updateFrom(
+            AppSettings(activeProfileKey = initialCatalog.defaultKey),
+            initialCatalog,
+        )
+    }
     private val _mapSourceRevision = MutableStateFlow(mapSourceResolver.revision)
     val mapSourceRevision: StateFlow<String> = _mapSourceRevision.asStateFlow()
 
     private val tileUpstream = AppTileUpstream(mapSourceResolver, overlayRepository.tileSources)
+    private val networkMonitor = NetworkMonitor(appContext)
     private val glyphSource = AssetGlyphSource(appContext)
     private val spriteSource = AssetSpriteSource(appContext)
 
@@ -90,6 +89,7 @@ class DataGraph(context: Context) {
         sprites = spriteSource,
         overlaySourceKey = overlayRepository::overlaySourceKey,
         rasterGradient = overlayRepository::overlayGradient,
+        isOnline = networkMonitor::isOnline,
     ).also { it.start() }
 
     val tileBaseUrl: String = "http://127.0.0.1:${tileServer.port}/tiles"
@@ -106,7 +106,7 @@ class DataGraph(context: Context) {
     )
     val backupRepository = BackupRepository(routeRepository, profileRepository)
 
-    val trailProfileProvider = TrailProfileProvider(MbtilesElevationSource(tileUpstream))
+    val trailProfileProvider = TrailProfileProvider(MbtilesElevationSource(tileUpstream, tileStore = tileStore))
 
     val workerFactory = OfflineWorkerFactory(
         OfflineWorkerDependencies(
@@ -116,6 +116,7 @@ class DataGraph(context: Context) {
             overlayRepository = overlayRepository,
             settingsRepository = settingsRepository,
             profileRepository = profileRepository,
+            mapSourceResolver = mapSourceResolver,
         ),
     )
 
@@ -125,12 +126,6 @@ class DataGraph(context: Context) {
     /** Set after an external Open-with/Share import so navigation can jump to the map. */
     val pendingRouteOpen = MutableStateFlow<String?>(null)
 
-    private data class LayerAuth(
-        val loginUrl: String?,
-        val cookieDomain: String?,
-        val requestIntervalMs: Long,
-        val requestHeaders: Map<String, String>,
-    )
 
     fun init() {
         appScope.launch {
@@ -139,19 +134,7 @@ class DataGraph(context: Context) {
                 profileRepository.catalog,
             ) { settings, catalog -> settings to catalog }
                 .collect { (settings, catalog) ->
-                val activeProfile = catalog.profile(settings.activeProfileKey)
-                val activeLayers = settings.layersFor(activeProfile)
-                val basemap = activeLayers.firstNotNullOfOrNull { it.config as? BasemapLayerConfig }
-                val defaultBasemap = activeProfile.layers.firstNotNullOfOrNull { it.config as? BasemapLayerConfig }
-                val basemapUrl = basemap?.tileUrl?.takeIf { it.isNotBlank() }
-                    ?: defaultBasemap?.tileUrl?.takeIf { it.isNotBlank() }
-                    ?: MapThemeConfig.DEFAULT_BASEMAP_URL
-                val trails = activeLayers.firstNotNullOfOrNull { it.config as? TrailsLayerConfig }
-                val defaultTrails = activeProfile.layers.firstNotNullOfOrNull { it.config as? TrailsLayerConfig }
-                val trailsUrl = trails?.tileUrl?.takeIf { it.isNotBlank() }
-                    ?: defaultTrails?.tileUrl?.takeIf { it.isNotBlank() }
-                    ?: MapThemeConfig.DEFAULT_TRAILS_URL
-                mapSourceResolver.update(basemapUrl, trailsUrl, activeProfile.mapTheme.terrainUrl)
+                mapSourceResolver.updateFrom(settings, catalog)
                 val revision = mapSourceResolver.revision
                 val previousRevision = settings.mapSourceRevision
                 if (previousRevision != null && previousRevision != revision) {
@@ -162,44 +145,7 @@ class DataGraph(context: Context) {
                     settingsRepository.setMapSourceRevision(revision)
                 }
                 _mapSourceRevision.value = revision
-                // YAML has no provider objects: each raster layer carries its own inline auth
-                // fields. Deduplicate equal cookie domains into one internal auth session so
-                // every layer sharing a domain uses one WebView sign-in and auth state.
-                val providers = LinkedHashMap<String, OverlayProviderConfig>()
-                val rasters = LinkedHashMap<String, RasterTileSourceSpec>()
-                for (profile in catalog.profiles) {
-                    for (layer in settings.layersFor(profile)) {
-                        val config = layer.config as? RasterLayerConfig ?: continue
-                        if (config.tileUrl.isBlank()) continue
-                        val auth = LayerAuth(
-                            config.loginUrl, config.cookieDomain, config.requestIntervalMs, config.requestHeaders,
-                        )
-                        val providerId = heatmapAuthProviderId(auth.loginUrl, auth.cookieDomain)
-                        val domain = normalizedCookieDomain(auth.loginUrl, auth.cookieDomain)
-                        if (providerId != null && domain != null) {
-                            val existing = providers[providerId]
-                            providers[providerId] = OverlayProviderConfig(
-                                id = providerId,
-                                name = domain,
-                                loginUrl = existing?.loginUrl ?: auth.loginUrl,
-                                cookieDomain = domain,
-                                minRequestIntervalMs = maxOf(existing?.minRequestIntervalMs ?: 0L, auth.requestIntervalMs),
-                                requestHeaders = existing?.requestHeaders.orEmpty() + auth.requestHeaders,
-                            )
-                        }
-                        val raster = layer.config as? RasterLayerConfig ?: continue
-                        val spec = RasterTileSourceSpec(
-                            providerId = providerId,
-                            tileUrl = raster.tileUrl,
-                            tileFormat = raster.tileFormat,
-                            minRequestIntervalMs = raster.requestIntervalMs,
-                            requestHeaders = raster.requestHeaders,
-                            gradient = profile.rasterPresetFor(raster)?.gradient.orEmpty(),
-                        )
-                        rasters[TileCatalog.overlaySource(providerId, raster.tileUrl)] = spec
-                    }
-                }
-                overlayRepository.updateOverlay(providers.values.toList(), rasters.values.toList())
+                overlayRepository.updateFrom(settings, catalog)
             }
         }
         appScope.launch(Dispatchers.IO) {

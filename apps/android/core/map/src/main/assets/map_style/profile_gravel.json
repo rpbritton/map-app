@@ -101,7 +101,7 @@
       "filter": [
         "all",
         ["has", "name"],
-        ["match", ["get", "class"], "path", true, "track", true, false]
+        ["match", ["get", "highway"], "path", true, "track", true, false]
       ],
       "layout": {
         "symbol-placement": "line",

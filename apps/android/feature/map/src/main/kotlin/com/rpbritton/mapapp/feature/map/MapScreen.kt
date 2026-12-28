@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -158,6 +159,7 @@ fun MapScreen(
     val styleSource = remember { AssetStyleSource(context) }
     val profile = state.profile ?: catalog.default
     val layers = state.layerStack
+    val units = state.settings.unitsFor(profile)
     val routeUnion = remember(state.routes) { unionBounds(state.routes.map { it.bounds }) }
     val mapping = catalog.resolvedDifficultyMapping(
         preferenceKey = SportProfileCatalog.AUTO_MAPPING_KEY,
@@ -281,6 +283,7 @@ fun MapScreen(
 
     val bearing = controller.bearing
     val isRotated = controller.isRotated
+    val isTilted = controller.tilt > 1f
     val animatedBearing by animateFloatAsState(bearing, animationSpec = tween(220), label = "compass-bearing")
     val northColor by animateColorAsState(
         targetValue = if (isRotated) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -378,6 +381,15 @@ fun MapScreen(
                     contentDescription = "Reset north (north up)",
                 )
             }
+            if (isTilted) {
+                SmallFloatingActionButton(
+                    onClick = { controller.resetTilt() },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Icon(Icons.Rounded.Map, contentDescription = "Reset tilt (2D view)")
+                }
+            }
             SmallFloatingActionButton(
                 onClick = {
                     if (!locationPermission) {
@@ -459,6 +471,7 @@ fun MapScreen(
                     waypoint = selectedWaypoint,
                     color = profile.mapTheme.waypointColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
                     iconOverrides = profile.mapTheme.waypointIconOverrides,
+                    units = units,
                     onClose = { viewModel.selectWaypoint(null) },
                 )
             } else if (selectedTrail != null) {
@@ -470,6 +483,7 @@ fun MapScreen(
                         ?: MaterialTheme.colorScheme.primary,
                     waypointColor = profile.mapTheme.waypointColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
                     waypointStrokeColor = profile.mapTheme.waypointStrokeColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
+                    units = units,
                     onScrub = { sample -> viewModel.setScrubLatLng(sample?.latLng) },
                     onFit = {
                         trailBounds?.let {
@@ -487,6 +501,7 @@ fun MapScreen(
                     accentColor = routeConfig.color.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
                     waypointColor = profile.mapTheme.waypointColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
                     waypointStrokeColor = profile.mapTheme.waypointStrokeColor.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
+                    units = units,
                     onFit = {
                         controller.fitBounds(selected.bounds, paddingDp = 44, animate = true, bottomPaddingExtraDp = routeFitExtraDp)
                     },
@@ -508,8 +523,10 @@ fun MapScreen(
                 catalog = catalog,
                 selectedProfile = profile,
                 layers = layers,
+                units = units,
                 offlineBufferKm = state.settings.offlineBufferKmFor(profile),
                 onSportProfile = viewModel::setActiveProfile,
+                onUnits = viewModel::setUnits,
                 onOfflineBuffer = viewModel::setOfflineBufferKm,
                 onToggleLayer = viewModel::setLayerEnabled,
                 onMoveLayer = viewModel::moveLayer,

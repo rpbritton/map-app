@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.rpbritton.mapapp.core.model.AppSettings
+import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.ProfileSettings
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
@@ -39,6 +40,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setOfflineBufferKm(profileKey: String, km: Int) = mutate { settings ->
         settings.updateProfile(profileKey) { it.copy(offlineBufferKm = km) }
+    }
+
+    suspend fun setUnits(profileKey: String, units: DistanceUnits) = mutate { settings ->
+        settings.updateProfile(profileKey) { it.copy(units = units) }
     }
 
     /** Persists the user's customized layer stack for one profile YAML. */

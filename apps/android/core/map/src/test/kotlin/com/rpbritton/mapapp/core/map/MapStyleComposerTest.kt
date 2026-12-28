@@ -94,7 +94,7 @@ class MapStyleComposerTest {
         assertThat(ids).containsExactly(
             "background",
             "basemap-hillshade", "basemap-land-wood", "basemap-land-open", "basemap-land-urban",
-            "basemap-water-poly", "basemap-waterway-line", "basemap-building-fill", "basemap-road-casing", "basemap-road-line",
+            "basemap-water-poly", "basemap-waterway-line", "basemap-building-fill", "basemap-building-3d", "basemap-road-casing", "basemap-road-line",
             "selected-trail-highlight", "route-line", "trails-trail-casing", "trails-trail-line",
             "basemap-road-labels", "basemap-place-labels", "basemap-place-labels-minor", "basemap-peak-dots", "basemap-peak-labels",
             "trails-trail-labels",

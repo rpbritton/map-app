@@ -54,9 +54,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rpbritton.mapapp.core.designsystem.theme.OverlineStyle
+import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.ElevationMarker
 import com.rpbritton.mapapp.core.model.ElevationProfile
 import com.rpbritton.mapapp.core.model.ElevationSample
+import com.rpbritton.mapapp.core.model.RouteFormat
 import com.rpbritton.mapapp.core.model.SportProfile
 
 /** Parses `#RRGGBB` colors from the shared legend/style spec. */
@@ -282,6 +284,7 @@ fun ScrubbableElevationProfile(
     waypointMarkers: List<ElevationMarker> = emptyList(),
     waypointColor: Color,
     waypointStrokeColor: Color,
+    units: DistanceUnits = DistanceUnits.METRIC,
     onScrub: (ElevationSample?) -> Unit = {},
 ) {
     if (samples.size < 2) return
@@ -329,12 +332,12 @@ fun ScrubbableElevationProfile(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${formatDistance(active.distanceM)} along",
+                text = "${RouteFormat.distance(active.distanceM, units)} along",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = "${active.eleM.toInt()} m elevation",
+                text = "${RouteFormat.elevation(active.eleM, units)} elevation",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = lineColor,
@@ -449,10 +452,6 @@ fun ScrubbableElevationProfile(
         }
     }
 }
-
-private fun formatDistance(distanceM: Double): String =
-    if (distanceM >= 1000.0) String.format(java.util.Locale.US, "%.2f km", distanceM / 1000.0)
-    else "${distanceM.toInt()} m"
 
 /** Wrapping pill chips for any number of data-driven sport profiles. */
 @OptIn(ExperimentalLayoutApi::class)

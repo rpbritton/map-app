@@ -17,10 +17,10 @@ object MapCamera {
     const val MAX_TILT = 58.0
 
     /** Hillshade exaggeration on a flat map (matches base.json). */
-    const val HILLSHADE_FLAT = 0.12f
+    const val HILLSHADE_FLAT = 0.18f
 
     /** Stronger relief used when tilted to [REFERENCE_TILT] and beyond. */
-    const val HILLSHADE_TILTED = 0.46f
+    const val HILLSHADE_TILTED = 0.78f
 
     /** Degrees within this tolerance of north count as "north up". */
     const val NORTH_TOLERANCE = 1f

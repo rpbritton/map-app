@@ -107,9 +107,9 @@ object PoiStyleRenderer : MapLayerStyleRenderer {
         return JsonObject(layer + ("layout" to JsonObject(layout + ("icon-image" to JsonPrimitive(icon)))))
     }
 
-    private fun kindGet(): JsonElement = buildJsonArray {
+    private fun fieldGet(field: String): JsonElement = buildJsonArray {
         add(JsonPrimitive("get"))
-        add(JsonPrimitive("subclass"))
+        add(JsonPrimitive(field))
     }
 
     private fun openMapTilesSubclasses(kind: String): List<String> = when (kind) {
@@ -124,11 +124,13 @@ object PoiStyleRenderer : MapLayerStyleRenderer {
     private fun anyKindIs(kinds: List<String>): JsonElement = buildJsonArray {
         add(JsonPrimitive("any"))
         for (kind in kinds) {
-            add(buildJsonArray {
-                add(JsonPrimitive("=="))
-                add(kindGet())
-                add(JsonPrimitive(kind))
-            })
+            for (field in listOf("subclass", "class")) {
+                add(buildJsonArray {
+                    add(JsonPrimitive("=="))
+                    add(fieldGet(field))
+                    add(JsonPrimitive(kind))
+                })
+            }
         }
     }
 

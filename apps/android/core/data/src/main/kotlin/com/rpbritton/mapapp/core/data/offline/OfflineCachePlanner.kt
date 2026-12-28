@@ -5,6 +5,7 @@ import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.resolvedTileUrl
 
 /**
  * Decides the corridor buffer, core zoom ranges and optional overlay sources for an offline route.
@@ -62,13 +63,23 @@ object OfflineCachePlanner {
             settings.layersFor(profile)
                 .mapNotNull { layer ->
                     val config = layer.config as? RasterLayerConfig ?: return@mapNotNull null
-                    if (config.tileUrl.isBlank()) return@mapNotNull null
+                    val tileUrl = config.resolvedTileUrl()
+                    if (tileUrl.isBlank()) return@mapNotNull null
+                    val unresolved = Regex("\\{[A-Za-z0-9_]+\\}").findAll(tileUrl)
+                        .any { it.value !in setOf("{z}", "{x}", "{y}") }
+                    if (unresolved) return@mapNotNull null
                     OverlaySourceRef(
                         providerId = heatmapAuthProviderId(config.loginUrl, config.cookieDomain),
-                        tileUrl = config.tileUrl,
+                        tileUrl = tileUrl,
                         minZoom = config.offlineMinZoom,
                         maxZoom = config.offlineMaxZoom,
                     )
                 }
-        }.distinct()
+        }.groupBy { it.cacheKey }.values.map { refs ->
+            val first = refs.first()
+            first.copy(
+                minZoom = refs.minOf { it.minZoom },
+                maxZoom = refs.maxOf { it.maxZoom },
+            )
+        }
 }

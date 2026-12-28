@@ -14,6 +14,8 @@ import com.rpbritton.mapapp.core.model.TileData
 import com.rpbritton.mapapp.core.model.TileFetch
 import com.rpbritton.mapapp.core.model.TileFormat
 import com.rpbritton.mapapp.core.model.TileKey
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -49,7 +51,7 @@ class OfflineDownloaderTest {
     @Test
     fun `downloads all missing tiles, pins them and reports progress`() = runTest {
         val store = InMemoryTileStore()
-        val calls = ArrayList<TileKey>()
+        val calls = CopyOnWriteArrayList<TileKey>()
         val upstream = TileUpstream { source, coord ->
             val k = TileKey(source, coord)
             calls += k
@@ -83,7 +85,7 @@ class OfflineDownloaderTest {
         val store = InMemoryTileStore()
         val cached = keys.first()
         store.put(cached, TileData(ByteArray(50), TileFormat.MVT, gzip = true))
-        val calls = ArrayList<TileKey>()
+        val calls = CopyOnWriteArrayList<TileKey>()
         val upstream = TileUpstream { source, coord ->
             val k = TileKey(source, coord)
             calls += k
@@ -122,11 +124,10 @@ class OfflineDownloaderTest {
     @Test
     fun `upstream failure rolls back pins and newly downloaded tiles`() = runTest {
         val store = InMemoryTileStore()
-        var served = 0
+        val served = AtomicInteger(0)
         val upstream = TileUpstream { source, coord ->
             val k = TileKey(source, coord)
-            served++
-            if (served == 3) TileFetch.Failure("network down") else data(k, size = 10)
+            if (served.incrementAndGet() == 3) TileFetch.Failure("network down") else data(k, size = 10)
         }
         val result = OfflineDownloader(store, upstream).download("route-1", spec)
         assertThat(result).isInstanceOf(OfflineDownloadResult.Failed::class.java)
@@ -141,10 +142,9 @@ class OfflineDownloaderTest {
         val shared = keys.first()
         store.put(shared, TileData(ByteArray(10), TileFormat.MVT, true))
         store.pin("other-route", listOf(shared))
-        var served = 0
+        val served = AtomicInteger(0)
         val upstream = TileUpstream { source, coord ->
-            served++
-            if (served == 2) TileFetch.Failure("boom") else data(TileKey(source, coord), size = 10)
+            if (served.incrementAndGet() == 2) TileFetch.Failure("boom") else data(TileKey(source, coord), size = 10)
         }
         val result = OfflineDownloader(store, upstream).download("route-1", spec)
         assertThat(result).isInstanceOf(OfflineDownloadResult.Failed::class.java)
@@ -157,10 +157,9 @@ class OfflineDownloaderTest {
     @Test
     fun `auth required aborts with source information and rolls back`() = runTest {
         val store = InMemoryTileStore()
-        var served = 0
+        val served = AtomicInteger(0)
         val upstream = TileUpstream { _, _ ->
-            served++
-            if (served == 2) TileFetch.AuthRequired("sign in") else TileFetch.Data(TileData(ByteArray(5), TileFormat.PNG, false))
+            if (served.incrementAndGet() == 2) TileFetch.AuthRequired("sign in") else TileFetch.Data(TileData(ByteArray(5), TileFormat.PNG, false))
         }
         val result = OfflineDownloader(store, upstream).download("route-1", spec)
         assertThat(result).isInstanceOf(OfflineDownloadResult.AuthRequired::class.java)
@@ -171,12 +170,12 @@ class OfflineDownloaderTest {
     @Test
     fun `stopping when no longer wanted releases everything`() = runTest {
         val store = InMemoryTileStore()
-        var count = 0
+        val count = AtomicInteger(0)
         val upstream = TileUpstream { source, coord -> data(TileKey(source, coord), size = 10) }
         val result = OfflineDownloader(store, upstream).download(
             routeId = "route-1",
             spec = spec,
-            isStillWanted = { count++ == 0 },
+            isStillWanted = { count.getAndIncrement() == 0 },
         )
         assertThat(result).isInstanceOf(OfflineDownloadResult.Failed::class.java)
         assertThat((result as OfflineDownloadResult.Failed).message).isEqualTo("Cancelled")
@@ -200,7 +199,7 @@ class OfflineDownloaderTest {
             }
         }
         val job = launch {
-            OfflineDownloader(store, upstream).download("route-1", spec)
+            OfflineDownloader(store, upstream, parallelism = 1).download("route-1", spec)
         }
         firstStored.await()
         // Give the downloader a moment to pin the first tile and enter the second fetch.

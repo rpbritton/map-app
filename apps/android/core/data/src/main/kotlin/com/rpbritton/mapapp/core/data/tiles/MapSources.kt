@@ -1,10 +1,15 @@
 package com.rpbritton.mapapp.core.data.tiles
 
+import com.rpbritton.mapapp.core.model.AppSettings
+import com.rpbritton.mapapp.core.model.MapThemeConfig
+import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
 import com.rpbritton.mapapp.core.model.TileData
 import com.rpbritton.mapapp.core.model.TileFetch
 import com.rpbritton.mapapp.core.model.TileFormat
+import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
+import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +49,23 @@ class MapSourceResolver(
         )
     }
 
+    /** Configures sources from the active profile's layer settings and map theme. */
+    fun updateFrom(settings: AppSettings, catalog: SportProfileCatalog) {
+        val activeProfile = catalog.profile(settings.activeProfileKey)
+        val activeLayers = settings.layersFor(activeProfile)
+        val basemap = activeLayers.firstNotNullOfOrNull { it.config as? BasemapLayerConfig }
+        val defaultBasemap = activeProfile.layers.firstNotNullOfOrNull { it.config as? BasemapLayerConfig }
+        val basemapUrl = basemap?.tileUrl?.takeIf { it.isNotBlank() }
+            ?: defaultBasemap?.tileUrl?.takeIf { it.isNotBlank() }
+            ?: MapThemeConfig.DEFAULT_BASEMAP_URL
+        val trails = activeLayers.firstNotNullOfOrNull { it.config as? TrailsLayerConfig }
+        val defaultTrails = activeProfile.layers.firstNotNullOfOrNull { it.config as? TrailsLayerConfig }
+        val trailsUrl = trails?.tileUrl?.takeIf { it.isNotBlank() }
+            ?: defaultTrails?.tileUrl?.takeIf { it.isNotBlank() }
+            ?: MapThemeConfig.DEFAULT_TRAILS_URL
+        update(basemapUrl, trailsUrl, activeProfile.mapTheme.terrainUrl)
+    }
+
     /** Returns null when the source has no configured URL. */
     suspend fun fetch(source: String, coord: TileCoord): TileFetch? {
         val snap = snapshot
@@ -68,8 +90,9 @@ class MapSourceResolver(
                 .header("User-Agent", "map-app")
                 .header("Accept", "*/*")
                 .build()
-            http.newCall(request).execute().use { response ->
+             http.newCall(request).execute().use { response ->
                 when {
+                    response.code == 204 || response.code == 404 -> TileFetch.NotFound
                     !response.isSuccessful -> TileFetch.Failure("Map source HTTP ${response.code}")
                     else -> {
                         val body = response.body ?: return@use TileFetch.Failure("Empty map tile response")
@@ -103,6 +126,7 @@ class MapSourceResolver(
      * Resolves a profile map URL. XYZ templates pass through; URLs without placeholders are
      * fetched as TileJSON and their first tile template is cached in memory.
      */
+    @Synchronized
     private fun resolveTemplate(url: String): String {
         if (url.contains("{z}") && url.contains("{x}") && url.contains("{y}")) return url
         if ('{' in url) error("Map source URL has incomplete XYZ placeholders")

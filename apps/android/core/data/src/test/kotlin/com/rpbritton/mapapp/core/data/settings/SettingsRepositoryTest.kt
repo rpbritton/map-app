@@ -3,6 +3,7 @@ package com.rpbritton.mapapp.core.data.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.ProfileSettings
 import com.rpbritton.mapapp.core.model.TileFormat
@@ -39,11 +40,13 @@ class SettingsRepositoryTest {
         repository.setActiveProfileKey("hiking")
         repository.setOfflineBufferKm("hiking", 99)
         repository.setOfflineBufferKm("mtb", 2)
+        repository.setUnits("hiking", DistanceUnits.METRIC)
 
         val updated = repository.settings.first()
         assertThat(updated.activeProfileKey).isEqualTo("hiking")
         assertThat(updated.settingsFor("hiking").offlineBufferKm).isEqualTo(50)
         assertThat(updated.settingsFor("mtb").offlineBufferKm).isEqualTo(2)
+        assertThat(updated.settingsFor("hiking").units).isEqualTo(DistanceUnits.METRIC)
     }
 
     @Test

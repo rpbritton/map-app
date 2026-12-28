@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 data class ProfileSettings(
     /** User override; null uses the profile's `offline.buffer_default_km`. */
     val offlineBufferKm: Int? = null,
+    /** User override; null uses the profile YAML's `units`. */
+    val units: DistanceUnits? = null,
     /** User-edited stack for the profile; null means "use the profile YAML's layers". */
     val layerStack: List<MapLayerInstance>? = null,
 ) {
@@ -54,6 +56,9 @@ data class AppSettings(
     fun offlineBufferKmFor(profile: SportProfile): Int =
         (settingsFor(profile.key).offlineBufferKm ?: profile.offline.bufferDefaultKm)
             .coerceIn(profile.offline.bufferMinKm, profile.offline.bufferMaxKm)
+
+    /** Effective display units for [profile]: device override, else the profile YAML. */
+    fun unitsFor(profile: SportProfile): DistanceUnits = settingsFor(profile.key).units ?: profile.units
 
     /** The active stack for [profile]: the user's saved stack, or the profile YAML's layers. */
     fun layersFor(profile: SportProfile): List<MapLayerInstance> =

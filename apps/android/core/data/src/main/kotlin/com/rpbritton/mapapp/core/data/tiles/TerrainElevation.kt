@@ -6,6 +6,7 @@ import com.rpbritton.mapapp.core.model.SlippyTiles
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
 import com.rpbritton.mapapp.core.model.TileFetch
+import com.rpbritton.mapapp.core.model.TileKey
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,7 @@ fun interface ElevationSource {
 class MbtilesElevationSource(
     private val upstream: TileUpstream,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val tileStore: TileStore? = null,
 ) : ElevationSource {
     private val cache = ConcurrentHashMap<TileCoord, Bitmap>()
 
@@ -47,8 +49,10 @@ class MbtilesElevationSource(
 
     private suspend fun tileBitmap(coord: TileCoord): Bitmap? {
         cache[coord]?.let { return it }
-        val fetch = upstream.fetch(TileCatalog.SOURCE_TERRAIN, coord)
-        val bytes = (fetch as? TileFetch.Data)?.tile?.bytes ?: return null
+        val key = TileKey(TileCatalog.SOURCE_TERRAIN, coord)
+        val bytes = tileStore?.get(key)?.bytes
+            ?: (upstream.fetch(TileCatalog.SOURCE_TERRAIN, coord) as? TileFetch.Data)?.tile?.bytes
+            ?: return null
         val bitmap = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return null
         if (cache.size > 32) cache.clear()
         cache[coord] = bitmap

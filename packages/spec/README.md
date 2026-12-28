@@ -9,8 +9,8 @@ them. Adding a profile, layer instance or map feature does not require Kotlin br
     `hue_rotate` / `saturation` / `contrast`), and shared `poi_categories` (category key/title,
     matched OSM `kinds`, icon key, default colour). A profile may override either list.
   - a `profiles` list. Each profile declares metadata (`key`, `title`, `tagline`, `icon`,
-    `map_hint`), optional profile customisation blocks, an ordered `layers` stack (bottom to top,
-    each with `enabled`), and `legends`.
+    `map_hint`), optional `units: metric|imperial`, optional profile customisation blocks, an
+    ordered `layers` stack (bottom to top, each with `enabled`), and `legends`.
     - `map`: `base_style` (MapLibre base JSON asset), `sprite`, optional `terrain_url` XYZ
       template, optional `basemap_attribution` / `terrain_attribution` / `trails_attribution`, hillshade tuning
       (`hillshade_flat`, `hillshade_tilted`, `hillshade_reference_tilt`), `max_tilt`,
@@ -41,13 +41,16 @@ them. Adding a profile, layer instance or map feature does not require Kotlin br
       `cookie_domain` for authenticated tiles, optional `tile_format` (`png` default or `mvt`),
       optional `color_preset` (key from `raster_presets`), `opacity`, `min_zoom` / `max_zoom`,
       `tile_size` (256 or 512), `offline_min_zoom` / `offline_max_zoom` (used by corridor caching),
-      `request_interval_ms` and optional `request_headers`. There are no provider
+      `request_interval_ms`, optional `request_headers`, and optional `url_variables` for
+      `{name}` placeholders in `tile_url`. There are no provider
       objects, no fixed source names and no URL key: cache/source identity is derived from the
       full `tile_url` hash, so identical URLs share cached tiles and distinct URLs never collide.
       When `login_url` is present, the WebView page is also used as the `Referer` and native tile
       requests use the WebView UA plus image/Sec-Fetch headers, with per-session throttling. The
       bundled profiles include disabled Strava yearly/weekly examples using the authenticated
-      `content-a.strava.com` endpoints and `https://www.strava.com/maps/global-heatmap`.
+      `content-a.strava.com` endpoints and `https://www.strava.com/maps/global-heatmap`, plus a
+      Strava personal layer with `url_variables: { athlete_id: "" }` (set the athlete id in Layer
+      settings to enable it).
     - `segments`: **disabled in code** for now. The model/renderer/editor/cleaner modules remain
       dormant for a future iteration; YAML with `kind: segments` is rejected and legacy saved
       stacks drop the layer.

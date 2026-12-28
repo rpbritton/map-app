@@ -1,6 +1,8 @@
 package com.rpbritton.mapapp.core.data.tiles
 
 import com.google.common.truth.Truth.assertThat
+import com.rpbritton.mapapp.core.model.AppSettings
+import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
 import com.rpbritton.mapapp.core.model.TileFetch
@@ -83,6 +85,49 @@ class MapSourcesTest {
         val second = resolver.fetch(TileCatalog.SOURCE_BASEMAP, TileCoord(3, 2, 2))
         assertThat(second).isInstanceOf(TileFetch.Data::class.java)
         assertThat(server.takeRequest().path).isEqualTo("/planet/3/2/2.pbf")
+    }
+
+    @Test
+    fun `404 and 204 tile responses are normal not found`() = runTest {
+        resolver.update(
+            basemapUrl = "http://127.0.0.1:${server.port}/basemap/{z}/{x}/{y}.pbf",
+            trailsUrl = null,
+            terrainUrl = null,
+        )
+        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertThat(resolver.fetch(TileCatalog.SOURCE_BASEMAP, TileCoord(3, 1, 2))).isEqualTo(TileFetch.NotFound)
+        assertThat(resolver.fetch(TileCatalog.SOURCE_BASEMAP, TileCoord(3, 1, 3))).isEqualTo(TileFetch.NotFound)
+    }
+
+    @Test
+    fun `updateFrom uses the active profile layer URLs`() {
+        val catalog = SportProfileCatalog.parseYaml(
+            """
+            profiles:
+              - key: a
+                title: A
+                layers:
+                  - id: basemap
+                    kind: basemap
+                    settings:
+                      tile_url: "https://basemap.example/{z}/{x}/{y}.pbf"
+                  - id: trails
+                    kind: trails
+                    settings:
+                      tile_url: "https://trails.example/{z}/{x}/{y}.mvt"
+                      style_asset: map_style/profile_mtb.json
+                legends: []
+            """.trimIndent(),
+        )
+        resolver.updateFrom(AppSettings(activeProfileKey = "a"), catalog)
+        assertThat(resolver.revision).isEqualTo(
+            MapSourceResolver.computeRevision(
+                "https://basemap.example/{z}/{x}/{y}.pbf",
+                "https://trails.example/{z}/{x}/{y}.mvt",
+                null,
+            ),
+        )
     }
 
     @Test

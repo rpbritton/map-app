@@ -253,6 +253,15 @@ class MapController {
         if (animate) m.animateCamera(update, 450) else m.moveCamera(update)
     }
 
+    /** Returns a tilted map to a flat 2D view, preserving target, zoom and bearing. */
+    fun resetTilt(animate: Boolean = true) {
+        val m = map ?: return
+        val update = CameraUpdateFactory.newCameraPosition(
+            CameraPosition.Builder(m.cameraPosition).tilt(0.0).build(),
+        )
+        if (animate) m.animateCamera(update, 450) else m.moveCamera(update)
+    }
+
     /** Index of the rendered GPX waypoint pin under [latLng], or null. */
     fun waypointIndexAt(latLng: LatLng): Int? {
         val m = map ?: return null
@@ -477,4 +486,9 @@ private fun applyGestures(map: MapLibreMap, enabled: Boolean) {
 }
 
 private const val MIN_ZOOM = 8.0
-private const val MAX_ZOOM = 16.5
+/**
+ * Every configured vector/raster source ends at z15 (OpenFreeMap z14, trails z15, raster layers
+ * z15). MapLibre overzooms those tiles up to this limit; beyond it some layers (especially
+ * raster overlays) disappear instead of overzooming, so keep the camera at the source ceiling.
+ */
+private const val MAX_ZOOM = 15.0

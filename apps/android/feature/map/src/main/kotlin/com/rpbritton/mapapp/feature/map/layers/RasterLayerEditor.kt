@@ -108,6 +108,11 @@ object RasterLayerEditor : LayerEditor {
         )
         Spacer(Modifier.height(8.dp))
         TileTemplateField(config = config, onConfig = onConfig)
+        for ((key, value) in config.urlVariables) {
+            UrlVariableField(key = key, value = value) { next ->
+                onConfig(config.copy(urlVariables = config.urlVariables + (key to next)))
+            }
+        }
         LoginUrlField(
             loginUrl = config.loginUrl,
             onChange = { onConfig(config.copy(loginUrl = it)) },
@@ -226,8 +231,35 @@ private fun RasterPresetSwatches(
     }
 }
 
-@Composable
-private fun TileTemplateField(
+ @Composable
+ private fun UrlVariableField(
+     key: String,
+     value: String,
+     onChange: (String) -> Unit,
+ ) {
+     val focusManager = LocalFocusManager.current
+     var current by remember(key, value) { mutableStateOf(value) }
+     OutlinedTextField(
+         value = current,
+         onValueChange = { current = it },
+         label = { Text("URL variable: $key") },
+         supportingText = { Text("Replaces {$key} in Tile URL") },
+         singleLine = true,
+         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+         keyboardActions = KeyboardActions(onDone = {
+             onChange(current.trim())
+             focusManager.clearFocus()
+         }),
+         modifier = Modifier
+             .fillMaxWidth()
+             .onFocusChanged { state ->
+                 if (!state.isFocused && current.trim() != value) onChange(current.trim())
+             },
+     )
+ }
+
+ @Composable
+ private fun TileTemplateField(
     config: RasterLayerConfig,
     onConfig: (RasterLayerConfig) -> Unit,
 ) {

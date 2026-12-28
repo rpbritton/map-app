@@ -73,6 +73,7 @@ profiles:
     title: Mountain bike
     tagline: Trail difficulty, flow & water
     icon: bike
+    units: imperial
     map_hint: "Trails come from OSM US Sourdough and are coloured by STS (mtb:scale), IMBA (mtb:scale:imba) and SAC (sac_scale); drinking water is highlighted."
     map:
       basemap_attribution: "© OpenMapTiles © OpenStreetMap contributors"
@@ -109,6 +110,21 @@ profiles:
           cookie_domain: strava.com
           color_preset: weekly
           opacity: 1.0
+
+      - id: strava-personal
+        kind: raster
+        title: Strava personal
+        enabled: false
+        settings:
+          tile_url: "https://personal-heatmaps-external.strava.com/tiles/{athlete_id}/orange/{z}/{x}/{y}.png?missing=empty&filter_type=all&include_everyone=true&include_followers_only=true&include_only_me=true&respect_privacy_zones=false&include_commutes=false"
+          url_variables:
+            athlete_id: ""
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: orange
+          opacity: 0.62
+          max_zoom: 14
+          offline_max_zoom: 14
 
       - id: route
         kind: route
@@ -179,6 +195,7 @@ profiles:
     title: Hiking
     tagline: SAC grades, paths & water
     icon: hike
+    units: imperial
     map_hint: "Trails are coloured by SAC hiking grade (T1–T6); paths and water sources stay prominent."
     map:
       basemap_attribution: "© OpenMapTiles © OpenStreetMap contributors"
@@ -215,6 +232,21 @@ profiles:
           cookie_domain: strava.com
           color_preset: weekly
           opacity: 1.0
+
+      - id: strava-personal
+        kind: raster
+        title: Strava personal
+        enabled: false
+        settings:
+          tile_url: "https://personal-heatmaps-external.strava.com/tiles/{athlete_id}/orange/{z}/{x}/{y}.png?missing=empty&filter_type=all&include_everyone=true&include_followers_only=true&include_only_me=true&respect_privacy_zones=false&include_commutes=false"
+          url_variables:
+            athlete_id: ""
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: orange
+          opacity: 0.62
+          max_zoom: 14
+          offline_max_zoom: 14
 
       - id: route
         kind: route
@@ -265,6 +297,7 @@ profiles:
     title: Gravel
     tagline: Tracks, cycleways & surfaces
     icon: gravel
+    units: imperial
     map_hint: "Tracks and cycleways are highlighted for gravel riding; MTB and SAC difficulty colours return when you switch profiles."
     map:
       trail_neutral_color: "#A9A296"
@@ -303,6 +336,21 @@ profiles:
           cookie_domain: strava.com
           color_preset: weekly
           opacity: 1.0
+
+      - id: strava-personal
+        kind: raster
+        title: Strava personal
+        enabled: false
+        settings:
+          tile_url: "https://personal-heatmaps-external.strava.com/tiles/{athlete_id}/orange/{z}/{x}/{y}.png?missing=empty&filter_type=all&include_everyone=true&include_followers_only=true&include_only_me=true&respect_privacy_zones=false&include_commutes=false"
+          url_variables:
+            athlete_id: ""
+          login_url: "https://www.strava.com/maps/global-heatmap"
+          cookie_domain: strava.com
+          color_preset: orange
+          opacity: 0.62
+          max_zoom: 14
+          offline_max_zoom: 14
 
       - id: route
         kind: route

@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.OfflineState
 import com.rpbritton.mapapp.core.model.Route
 import com.rpbritton.mapapp.core.model.RouteFormat
@@ -158,10 +159,14 @@ private fun OfflineStatusChip(route: Route, modifier: Modifier = Modifier) {
 
 /** Row of three compact stats used on cards and the detail hero. */
 @Composable
-fun RouteStatsInline(route: Route, modifier: Modifier = Modifier) {
+fun RouteStatsInline(
+    route: Route,
+    units: DistanceUnits = DistanceUnits.METRIC,
+    modifier: Modifier = Modifier,
+) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        StatInline(Icons.Rounded.Route, RouteFormat.distance(route.stats.distanceM))
-        StatInline(Icons.Rounded.Terrain, "${route.stats.ascentM.toInt()} m up")
+        StatInline(Icons.Rounded.Route, RouteFormat.distance(route.stats.distanceM, units))
+        StatInline(Icons.Rounded.Terrain, "${RouteFormat.ascent(route.stats.ascentM, units)} up")
     }
 }
 

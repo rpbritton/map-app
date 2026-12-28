@@ -91,10 +91,10 @@
       "type": "hillshade",
       "source": "terrain",
       "paint": {
-        "hillshade-exaggeration": 0.12,
-        "hillshade-shadow-color": "#D2D6D2",
+        "hillshade-exaggeration": 0.18,
+        "hillshade-shadow-color": "#B8BFB5",
         "hillshade-highlight-color": "#FFFFFF",
-        "hillshade-accent-color": "#E8EBE6",
+        "hillshade-accent-color": "#DCE1D8",
         "hillshade-illumination-direction": 315
       }
     },
@@ -290,6 +290,19 @@
             1.2
           ]
         ]
+      }
+    },
+    {
+      "id": "building-3d",
+      "type": "fill-extrusion",
+      "source": "basemap",
+      "source-layer": "building",
+      "minzoom": 14,
+      "paint": {
+        "fill-extrusion-color": "#D9D5CB",
+        "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+        "fill-extrusion-opacity": 0.85
       }
     },
     {
@@ -1061,7 +1074,7 @@
       "type": "symbol",
       "source": "basemap",
       "source-layer": "poi",
-      "minzoom": 12,
+      "minzoom": 14,
       "filter": [
         "!=",
         [

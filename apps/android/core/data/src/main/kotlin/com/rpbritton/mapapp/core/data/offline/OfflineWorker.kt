@@ -12,6 +12,7 @@ import com.rpbritton.mapapp.core.data.db.RouteDao
 import com.rpbritton.mapapp.core.data.overlay.OverlayRepository
 import com.rpbritton.mapapp.core.data.profile.ProfileRepository
 import com.rpbritton.mapapp.core.data.settings.SettingsRepository
+import com.rpbritton.mapapp.core.data.tiles.MapSourceResolver
 import com.rpbritton.mapapp.core.data.tiles.TileStore
 import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.OfflineDownloadResult
@@ -56,6 +57,7 @@ data class OfflineWorkerDependencies(
     val overlayRepository: OverlayRepository,
     val settingsRepository: SettingsRepository,
     val profileRepository: ProfileRepository,
+    val mapSourceResolver: MapSourceResolver,
 )
 
 class OfflineWorkerFactory(private val deps: OfflineWorkerDependencies) : WorkerFactory() {
@@ -74,6 +76,7 @@ class OfflineWorkerFactory(private val deps: OfflineWorkerDependencies) : Worker
                 overlayRepository = deps.overlayRepository,
                 settingsRepository = deps.settingsRepository,
                 profileRepository = deps.profileRepository,
+                mapSourceResolver = deps.mapSourceResolver,
             )
         } else {
             null
@@ -96,6 +99,7 @@ class OfflineDownloadWorker(
     private val overlayRepository: OverlayRepository,
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
+    private val mapSourceResolver: MapSourceResolver,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -109,6 +113,10 @@ class OfflineDownloadWorker(
         return try {
             val settings = settingsRepository.settings.first()
             val catalog = profileRepository.catalog.value
+            // WorkManager can start this worker before DataGraph's settings collector runs.
+            // Configure map sources here so a cold-start download never sees empty URLs.
+            mapSourceResolver.updateFrom(settings, catalog)
+            overlayRepository.updateFrom(settings, catalog)
             val bufferKm = OfflineCachePlanner.bufferKm(settings, catalog)
             val overlayRefs = OfflineCachePlanner.overlaySources(settings, catalog)
                 .mapNotNull { ref ->

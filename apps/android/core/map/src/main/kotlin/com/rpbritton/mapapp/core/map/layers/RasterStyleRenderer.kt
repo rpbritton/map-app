@@ -7,6 +7,7 @@ import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.rasterPresetFor
+import com.rpbritton.mapapp.core.model.layer.resolvedTileUrl
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,7 +25,7 @@ object RasterStyleRenderer : MapLayerStyleRenderer {
         if (raster.tileUrl.isBlank()) return
         val srcId = "raster-${layer.id}"
         val providerId = heatmapAuthProviderId(raster.loginUrl, raster.cookieDomain)
-        val overlayPath = TileCatalog.overlayTilePath(providerId, raster.tileUrl)
+        val overlayPath = TileCatalog.overlayTilePath(providerId, raster.resolvedTileUrl())
         context.sources[srcId] = buildJsonObject {
             put("type", "raster")
             put(

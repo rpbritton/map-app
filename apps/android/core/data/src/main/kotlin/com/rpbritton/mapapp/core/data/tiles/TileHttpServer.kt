@@ -1,6 +1,8 @@
 package com.rpbritton.mapapp.core.data.tiles
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.rpbritton.mapapp.core.model.TileCatalog
 import com.rpbritton.mapapp.core.model.TileCoord
 import com.rpbritton.mapapp.core.model.TileData
@@ -65,6 +67,7 @@ class TileHttpServer(
     private val sprites: SpriteSource? = null,
     private val overlaySourceKey: (String, String) -> String? = { _, _ -> null },
     private val rasterGradient: (String) -> List<RasterColorStop>? = { null },
+    private val isOnline: () -> Boolean = { true },
     hostname: String = "127.0.0.1",
     requestedPort: Int = 0,
 ) : NanoHTTPD(hostname, requestedPort) {
@@ -117,6 +120,9 @@ class TileHttpServer(
         val key = TileKey(source, coord)
 
         tileStore.get(key)?.let { return tileResponse(it, key, headOnly) }
+        if (!isOnline()) {
+            return text(Response.Status.NOT_FOUND, "tile not cached for offline use")
+        }
 
         return when (val fetched = runBlocking { upstream.fetch(source, coord) }) {
             is TileFetch.Data -> {
@@ -206,4 +212,17 @@ class TileHttpServer(
         runCatching { URLDecoder.decode(segment, "UTF-8") }.getOrDefault(segment)
 
     private fun escapeJson(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
+/** Lightweight connectivity check for the loopback tile server. */
+class NetworkMonitor(context: Context) {
+    private val appContext = context.applicationContext
+
+    fun isOnline(): Boolean {
+        val connectivity = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = connectivity.activeNetwork ?: return false
+        val capabilities = connectivity.getNetworkCapabilities(network) ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
 }

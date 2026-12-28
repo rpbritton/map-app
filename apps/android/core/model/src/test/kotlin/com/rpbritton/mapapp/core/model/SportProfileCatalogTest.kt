@@ -5,6 +5,7 @@ import com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.resolvedTileUrl
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
@@ -22,6 +23,7 @@ class SportProfileCatalogTest {
         val mtb = catalog.profile("mtb")
         assertThat(mtb.title).isEqualTo("Mountain bike")
         assertThat(mtb.icon).isEqualTo("bike")
+        assertThat(mtb.units).isEqualTo(DistanceUnits.IMPERIAL)
         assertThat(mtb.legends.map { it.attribute }).containsExactly("mtb_scale", "imba", "sac").inOrder()
         assertThat(mtb.legends[0].grades.map { it.level }).containsExactly(0, 1, 2, 3, 4, 5, 6).inOrder()
         assertThat(mtb.legends[1].grades.map { it.level }).containsExactly(0, 1, 2, 3, 4).inOrder()
@@ -37,11 +39,11 @@ class SportProfileCatalogTest {
     fun `mtb profile is a complete layer stack with live raster and POI configuration`() {
         val mtb = catalog.profile("mtb")
         assertThat(mtb.layers.map { it.id }).containsExactly(
-            "basemap", "strava-yearly", "strava-weekly", "route", "trails",
+            "basemap", "strava-yearly", "strava-weekly", "strava-personal", "route", "trails",
             "osm-direction-arrows", "water-sources",
         ).inOrder()
         assertThat(mtb.layers.map { it.kindKey }).containsExactly(
-            "basemap", "raster", "raster", "route", "trails", "arrows", "pois",
+            "basemap", "raster", "raster", "raster", "route", "trails", "arrows", "pois",
         ).inOrder()
         assertThat(mtb.layers.first { it.id == "route" }.config).isEqualTo(
             RouteLayerConfig(opacity = 0.82, showArrows = true),
@@ -80,12 +82,17 @@ class SportProfileCatalogTest {
         )
         assertThat(weekly.colorPreset).isEqualTo("weekly")
         assertThat(mtb.layers.filter { !it.enabled }.map { it.id })
-            .containsExactly("strava-yearly", "strava-weekly")
+            .containsExactly("strava-yearly", "strava-weekly", "strava-personal")
         assertThat(mtb.layers.none { (it.config as? RasterLayerConfig)?.tileUrl?.startsWith("demo://") == true }).isTrue()
         val sharedAuth = catalog.profiles.flatMap { profile ->
             profile.layers.mapNotNull { (it.config as? RasterLayerConfig)?.takeIf { config -> config.cookieDomain == "strava.com" } }
         }
-        assertThat(sharedAuth).hasSize(6)
+        val personal = mtb.layers.first { it.id == "strava-personal" }.config as RasterLayerConfig
+        assertThat(personal.urlVariables).containsExactly("athlete_id", "")
+        assertThat(personal.resolvedTileUrl()).contains("{athlete_id}")
+        assertThat(personal.maxZoom).isEqualTo(14)
+        assertThat(mtb.layers.first { it.id == "strava-personal" }.enabled).isFalse()
+        assertThat(sharedAuth).hasSize(9)
         assertThat(sharedAuth.map { heatmapAuthProviderId(it.loginUrl, it.cookieDomain) }.distinct()).hasSize(1)
         assertThat(mtb.rasterPresets.map { it.key })
             .containsExactly("orange", "blue", "purple", "sunset", "pink", "contrast", "weekly").inOrder()

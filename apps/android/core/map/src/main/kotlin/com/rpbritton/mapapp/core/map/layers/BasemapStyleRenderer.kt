@@ -11,7 +11,7 @@ object BasemapStyleRenderer : MapLayerStyleRenderer {
 
     private val UNDERLAY = listOf(
         "land-wood", "land-open", "land-urban",
-        "water-poly", "waterway-line", "building-fill", "road-casing", "road-line",
+        "water-poly", "waterway-line", "building-fill", "building-3d", "road-casing", "road-line",
     )
     private val LABELS = listOf("road-labels", "place-labels", "place-labels-minor", "peak-dots", "peak-labels")
 

@@ -69,6 +69,7 @@ object ProfilesYaml {
         "tagline" to profile.tagline.takeIf { it.isNotBlank() },
         "icon" to profile.icon,
         "map_hint" to profile.mapHint.takeIf { it.isNotBlank() },
+        "units" to profile.units.key.takeIf { profile.units != DistanceUnits.METRIC },
         "raster_presets" to if (includePresets) profile.rasterPresets.map(::presetToMap) else null,
         "poi_categories" to if (includePoiCategories) profile.poiCategories.map(::poiCategoryToMap) else null,
         "map" to profile.mapTheme.takeUnless { it == MapThemeConfig() }?.let(::mapThemeToMap),

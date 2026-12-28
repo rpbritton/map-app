@@ -48,6 +48,8 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   distinct URLs never collide. Bundled profiles define disabled **Strava yearly** and **Strava
   weekly** raster layers (`sport_MountainBikeRide`, `sport_Hike`, `sport_GravelRide`) using the
   authenticated `content-a.strava.com` endpoints and `https://www.strava.com/maps/global-heatmap`.
+  A disabled **Strava personal** layer uses `url_variables: { athlete_id: "" }` with
+  `https://personal-heatmaps-external.strava.com`; enter your Strava athlete id in Layer settings.
 - **Auth without special cases.** Raster layers sharing a normalized cookie domain
   automatically share one WebView session and auth status. The WebView is full-screen (bottom
   navigation hidden), supports reload, merges cookies from the configured URL/domain/current page,
@@ -73,6 +75,9 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   trail names plus `mtb:scale`, `mtb:scale:imba` and `sac_scale`. `arrows` and `pois` stay on
   the basemap source. All tiles go through the local tile server and are cached/offline-pinned
   like other sources. Attribution: **Tiles by OSM US** / © OpenStreetMap contributors.
+ - **Profile units.** Profile YAML may set `units: imperial` (bundled profiles default to miles/feet)
+  and Map → Layer settings has a Metric/Imperial override per profile. Distance, elevation,
+  ascent/descent, trail cards, route cards and the elevation scrubber all use it.
 - **Profile map/offline theme.** Profile YAML owns `map:` (base style asset, sprite,
   optional `terrain_url`, attributions, hillshade and tilt limits, selected-trail highlight,
   marker/trail/waypoint/preview colours, waypoint icon overrides) and `offline:` (buffer
@@ -101,9 +106,9 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   terrain elevation; route cards show distance/ascent with a scrubbable/zoomable elevation profile;
   waypoints render as small symbol-only pins; selected trails get a translucent rating-colour
   halo and a compact card.
-- **Map chrome.** The map renders edge-to-edge under a floating pill navigation bar. Right-side
-  controls: layers, compass/north reset, my-location. 3D is gesture-only (two-finger tilt) with
-  tilt-scaled hillshade.
+ - **Map chrome.** The map renders edge-to-edge under a floating pill navigation bar. Right-side
+  controls: layers, compass/north reset, a **2D** button while tilted, my-location. Tilt with two
+  fingers; hillshade relief strengthens with tilt and buildings extrude at high zoom.
 
 ## GPX workflow
 
@@ -189,4 +194,5 @@ git push origin v0.3.0
   personal offline use only, not redistribution. Public low-res Strava tiles stop at z11;
   authenticated tiles use z11–15 and are overzoomed above z15.
 - The segments layer kind is disabled pending a later design pass.
-- 3D view is two-finger tilt plus stronger hillshade; MapLibre Native Android has no DEM mesh.
+- MapLibre Native Android has no DEM terrain mesh; tilt uses stronger hillshade relief plus
+  building extrusions. Camera zoom caps at z15, matching the configured source ceilings.
