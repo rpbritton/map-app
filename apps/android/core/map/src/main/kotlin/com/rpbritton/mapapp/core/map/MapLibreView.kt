@@ -50,6 +50,12 @@ data class MapTrailHit(
     val points: List<LatLng>,
 )
 
+/** A tapped rendered POI marker from an enabled POI layer. */
+data class MapPoiHit(
+    val name: String?,
+    val category: String?,
+)
+
 /**
  * Imperative bridge to the MapLibre map, shared by features so screens never touch MapLibre
  * directly. All style-dependent work is keyed on [styleGeneration], which increments after every
@@ -277,6 +283,29 @@ class MapController {
         val rect = tapRect(m, latLng) ?: return null
         val features = runCatching { m.queryRenderedFeatures(rect, MapLayerIds.ROUTE_LINE) }.getOrDefault(emptyList())
         return features.firstNotNullOfOrNull { it.getStringProperty("id") }
+    }
+
+    /** The rendered POI marker or label under [latLng], preferring labels with a name. */
+    fun poiAt(latLng: LatLng): MapPoiHit? {
+        val m = map ?: return null
+        val rect = tapRect(m, latLng, radiusDp = 14f) ?: return null
+        val layerIds = style?.layers.orEmpty()
+            .map { it.id }
+            .filter { id ->
+                id.endsWith("-poi-markers") || id.endsWith("-water-markers") ||
+                    id.endsWith("-poi-labels") || id.endsWith("-water-labels")
+            }
+        for (layerId in layerIds.asReversed()) {
+            val features = runCatching { m.queryRenderedFeatures(rect, layerId) }.getOrDefault(emptyList())
+            if (features.isEmpty()) continue
+            val feature = features.firstOrNull { !it.getStringProperty("name").isNullOrBlank() } ?: features.first()
+            return MapPoiHit(
+                name = feature.getStringProperty("name")?.takeIf { it.isNotBlank() },
+                category = (feature.getStringProperty("subclass") ?: feature.getStringProperty("class"))
+                    ?.takeIf { it.isNotBlank() },
+            )
+        }
+        return null
     }
 
     /** The rendered vector trail under [latLng], preferring named trails when lines overlap. */

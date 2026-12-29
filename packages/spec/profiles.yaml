@@ -123,7 +123,10 @@ profiles:
           cookie_domain: strava.com
           color_preset: orange
           opacity: 0.62
+          min_zoom: 6
           max_zoom: 14
+          tile_size: 512
+          offline_min_zoom: 8
           offline_max_zoom: 14
 
       - id: route
@@ -245,7 +248,10 @@ profiles:
           cookie_domain: strava.com
           color_preset: orange
           opacity: 0.62
+          min_zoom: 6
           max_zoom: 14
+          tile_size: 512
+          offline_min_zoom: 8
           offline_max_zoom: 14
 
       - id: route
@@ -349,7 +355,10 @@ profiles:
           cookie_domain: strava.com
           color_preset: orange
           opacity: 0.62
+          min_zoom: 6
           max_zoom: 14
+          tile_size: 512
+          offline_min_zoom: 8
           offline_max_zoom: 14
 
       - id: route

@@ -1,6 +1,7 @@
 package com.rpbritton.mapapp.core.data.profile
 
 import com.google.common.truth.Truth.assertThat
+import com.rpbritton.mapapp.core.model.ProfilesYaml
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -21,6 +22,10 @@ class ProfileRepositoryTest {
             layers:
               - id: basemap
                 kind: basemap
+              - id: new-layer
+                kind: raster
+                settings:
+                  tile_url: "https://example.com/{z}/{x}/{y}.png"
             legends:
               - title: Class
                 attribute: class
@@ -181,15 +186,33 @@ class ProfileRepositoryTest {
     }
 
     @Test
-    fun `built-in keys are reserved and imported profiles can be deleted`() = runTest {
-        val conflict = repository.importProfiles(profileYaml("mtb", "Override"))
-        assertThat(conflict.isFailure).isTrue()
-        assertThat(conflict.exceptionOrNull()?.message).contains("built-in")
+    fun `built-in profiles can be overridden by import while custom profiles remain deletable`() = runTest {
+        val override = repository.importProfiles(profileYaml("mtb", "Override")).getOrThrow()
+        assertThat(override.single().title).isEqualTo("Override")
+        assertThat(repository.catalog.value.profile("mtb").title).isEqualTo("Override")
+        assertThat(repository.importedKeys.value).isEmpty()
+        assertThat(File(dir, "profiles.yaml").readText()).contains("version: 2")
 
         repository.importProfiles(profileYaml("road", "Road")).getOrThrow()
         assertThat(repository.deleteImportedProfile("mtb")).isFalse()
         assertThat(repository.deleteImportedProfile("road")).isTrue()
-        assertThat(repository.catalog.value.profiles.map { it.key }).containsExactly("mtb")
+        assertThat(repository.catalog.value.profile("mtb").title).isEqualTo("Override")
         assertThat(repository.exportProfile("road")).isNull()
+    }
+
+    @Test
+    fun `old built-in overrides gain bundled layers on schema migration`() {
+        val oldProfile = SportProfileCatalog.parseYaml(profileYaml("mtb", "Old override")).profiles.single()
+        File(dir, "profiles.yaml").writeText(ProfilesYaml.encode(listOf(oldProfile), version = 1))
+
+        val migrated = ProfileRepository(
+            userFile = File(dir, "profiles.yaml"),
+            builtInYaml = builtInMtb,
+            difficultyMappingsYaml = "",
+        )
+        val mtb = migrated.catalog.value.profile("mtb")
+        assertThat(mtb.title).isEqualTo("Old override")
+        assertThat(mtb.layers.map { it.id }).containsExactly("basemap", "new-layer").inOrder()
+        assertThat(File(dir, "profiles.yaml").readText()).contains("version: 2")
     }
 }

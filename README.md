@@ -50,6 +50,7 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   authenticated `content-a.strava.com` endpoints and `https://www.strava.com/maps/global-heatmap`.
   A disabled **Strava personal** layer uses `url_variables: { athlete_id: "" }` with
   `https://personal-heatmaps-external.strava.com`; enter your Strava athlete id in Layer settings.
+  Layers with unfilled URL variables stay hidden and show a prompt instead of requesting broken tiles.
 - **Auth without special cases.** Raster layers sharing a normalized cookie domain
   automatically share one WebView session and auth status. The WebView is full-screen (bottom
   navigation hidden), supports reload, merges cookies from the configured URL/domain/current page,
@@ -60,8 +61,9 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
 - **Generic POI groups.** Profiles declare `poi_categories` (key, title, matched OSM `kinds`,
   icon, colour); a `pois` layer selects categories and renders them with one `icon` and `color`
   (`#RRGGBB`, HSV/hex picker) plus optional labels. Layer title is the group label; add multiple
-  POI layers for different groups. Bundled profiles use `water-sources`; custom categories can
-  map any tile `kind` values without Kotlin changes.
+  POI layers for different groups; tapping a POI marker or label opens a compact POI card.
+  Bundled profiles use `water-sources`; custom categories can map any tile `kind` values without
+  Kotlin changes.
 - **Trail, route and arrows layers.** `route` places the selected route highlight in the stack
   with configurable colour, opacity, width, arrows and preview casing. `trails` draws OSM
   MTB/hiking/gravel grades with automatic regional difficulty mapping (no manual local selector).
@@ -88,9 +90,11 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   last map-source revision are saved; relaunching returns to the same Map view (or tab). Changing a
   map source URL preserves offline-enabled routes and re-queues their corridor downloads instead of
   silently turning them off.
-- **Offline corridors.** Toggle a route offline to cache basemap, terrain and every raster source
-  across all profiles regardless of visibility using the largest profile buffer and configured core/raster
-  zoom ranges. One SQLite tile store is shared with ref-counted pins and LRU browse-cache cleanup.
+ - **Offline corridors.** Toggle a route offline to cache basemap, trails, terrain and every raster
+  source across all profiles regardless of layer visibility using the largest profile buffer and
+  configured core/raster zoom ranges. One SQLite tile store is shared with ref-counted pins, so
+  overlapping routes reuse cached tiles instead of storing copies; LRU browse-cache cleanup never
+  evicts pinned tiles.
   Settings shows offline routes with retry/cancel/clear, a **Clear all** action, stale-data cleanup
   and a 64/128/256 MB browse-cache limit.
 - **Backup / restore.** Settings → **Backup** exports one `.zip` containing `profiles.yaml` and
@@ -102,10 +106,12 @@ Earlier captures remain in `docs/screenshots/` (routes, trails, segments, offlin
   bundled `profiles.yaml`; custom profiles, built-in overrides
   and removals are stored together in one app-private `profiles.yaml`, never separate files.
   Profiles can also be added, renamed or removed at the bottom of Map → Layer settings.
+  Built-in keys may be overridden by **Import profiles.yaml**; old overrides are migrated to gain
+  newly bundled layers on update.
 - **Trails, routes, GPX waypoints and elevation.** Trail tap stitches OSM ways and samples
   terrain elevation; route cards show distance/ascent with a scrubbable/zoomable elevation profile;
   waypoints render as small symbol-only pins; selected trails get a translucent rating-colour
-  halo and a compact card.
+  halo and a compact card; POI markers/labels open a POI card.
  - **Map chrome.** The map renders edge-to-edge under a floating pill navigation bar. Right-side
   controls: layers, compass/north reset, a **2D** button while tilted, my-location. Tilt with two
   fingers; hillshade relief strengthens with tilt and buildings extrude at high zoom.

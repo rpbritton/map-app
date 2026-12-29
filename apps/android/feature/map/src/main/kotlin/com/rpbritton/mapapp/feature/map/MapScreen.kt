@@ -73,8 +73,10 @@ import com.rpbritton.mapapp.core.model.GeoBounds
 import com.rpbritton.mapapp.core.model.LatLng
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TrailFeature
+import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import com.rpbritton.mapapp.core.model.layer.activeRouteConfig
+import com.rpbritton.mapapp.core.model.layer.missingUrlVariables
 import com.rpbritton.mapapp.feature.map.layers.LayersSheetContent
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -298,12 +300,14 @@ fun MapScreen(
 
     BackHandler(
         enabled = !showLayers && (
-            state.selectedWaypoint != null || state.selectedTrail != null || state.selectedRoute != null
+            state.selectedWaypoint != null || state.selectedTrail != null ||
+                state.selectedPoi != null || state.selectedRoute != null
             ),
     ) {
         when {
             state.selectedWaypoint != null -> viewModel.selectWaypoint(null)
             state.selectedTrail != null -> viewModel.selectTrail(null)
+            state.selectedPoi != null -> viewModel.selectPoi(null)
             else -> viewModel.selectRoute(null)
         }
     }
@@ -330,22 +334,28 @@ fun MapScreen(
                 if (waypoint != null) {
                     viewModel.selectWaypoint(waypoint)
                 } else {
-                    // Trails win over the route highlight when both overlap under the tap.
-                    val trailHit = controller.trailAt(latLng)
-                    if (trailHit != null) {
-                        viewModel.selectTrail(
-                            feature = trailHit.feature,
-                            points = trailHit.points,
-                            geometryJson = trailHit.geometryJson,
-                            colorHex = trailColorHex(trailHit.feature, catalog, mapping, profile.mapTheme),
-                        )
+                    val poiHit = controller.poiAt(latLng)
+                    if (poiHit != null) {
+                        viewModel.selectPoi(poiHit)
                     } else {
-                        val routeId = controller.routeIdAt(latLng)
-                        when {
-                            routeId != null -> viewModel.selectRoute(routeId)
-                            state.selectedWaypoint != null -> viewModel.selectWaypoint(null)
-                            state.selectedTrail != null -> viewModel.selectTrail(null)
-                            else -> viewModel.selectRoute(null)
+                        // Trails win over the route highlight when both overlap under the tap.
+                        val trailHit = controller.trailAt(latLng)
+                        if (trailHit != null) {
+                            viewModel.selectTrail(
+                                feature = trailHit.feature,
+                                points = trailHit.points,
+                                geometryJson = trailHit.geometryJson,
+                                colorHex = trailColorHex(trailHit.feature, catalog, mapping, profile.mapTheme),
+                            )
+                        } else {
+                            val routeId = controller.routeIdAt(latLng)
+                            when {
+                                routeId != null -> viewModel.selectRoute(routeId)
+                                state.selectedWaypoint != null -> viewModel.selectWaypoint(null)
+                                state.selectedTrail != null -> viewModel.selectTrail(null)
+                                state.selectedPoi != null -> viewModel.selectPoi(null)
+                                else -> viewModel.selectRoute(null)
+                            }
                         }
                     }
                 }
@@ -429,8 +439,34 @@ fun MapScreen(
             )
         }
 
-        // Overlay auth banner: top-left so it never overlaps the map controls on the right.
-        // Only shown when a visible layer in the active profile actually needs a reconnect.
+        val missingVariableLayer = layers.firstOrNull { layer ->
+            layer.enabled &&
+                (layer.config as? RasterLayerConfig)?.missingUrlVariables()?.isNotEmpty() == true
+        }
+        // Overlay auth or missing-variable banner: top-left so it never overlaps map controls.
+        // Only shown when an enabled layer in the active profile needs attention.
+        if (missingVariableLayer != null && !state.anyAuthNeedsReconnect) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 14.dp, top = 10.dp, end = 84.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                onClick = { showLayers = true },
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "${missingVariableLayer.title} needs a URL value · Open layers",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 2,
+                    )
+                }
+            }
+        }
         if (state.anyAuthNeedsReconnect) {
             Surface(
                 modifier = Modifier
@@ -454,12 +490,22 @@ fun MapScreen(
             }
         }
 
-        // Selected route, tapped-waypoint or tapped-trail card.
+        // Selected route, tapped-waypoint, tapped-POI or tapped-trail card.
         val selected = state.selectedRoute
         val selectedTrail = state.selectedTrail
+        val selectedPoi = state.selectedPoi
         val selectedWaypoint = state.selectedWaypoint
+        val poiCategory = selectedPoi?.category?.let { raw ->
+            profile.poiCategories.firstOrNull { raw == it.key || raw in it.kinds }
+        }
+        val poiCategoryTitle = poiCategory?.title ?: selectedPoi?.category?.let { raw ->
+            raw.split('_', '-').joinToString(" ") { part ->
+                part.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+            }
+        }
         AnimatedVisibility(
-            visible = selected != null || selectedTrail != null || selectedWaypoint != null,
+            visible = selected != null || selectedTrail != null ||
+                selectedPoi != null || selectedWaypoint != null,
             enter = fadeIn(tween(220)) + slideInVertically(tween(320)) { it / 3 },
             exit = fadeOut(tween(160)) + slideOutVertically(tween(240)) { it / 4 },
             modifier = Modifier
@@ -492,6 +538,13 @@ fun MapScreen(
                     },
                     canFit = trailBounds != null,
                     onClose = { viewModel.selectTrail(null) },
+                )
+            } else if (selectedPoi != null) {
+                PoiCard(
+                    poi = selectedPoi,
+                    categoryTitle = poiCategoryTitle,
+                    accentColor = poiCategory?.color?.toColorOrNull() ?: MaterialTheme.colorScheme.primary,
+                    onClose = { viewModel.selectPoi(null) },
                 )
             } else if (selected != null) {
                 val routeConfig = layers.activeRouteConfig()

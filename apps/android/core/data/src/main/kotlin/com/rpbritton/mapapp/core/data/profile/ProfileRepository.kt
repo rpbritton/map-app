@@ -1,10 +1,13 @@
 package com.rpbritton.mapapp.core.data.profile
 
 import android.content.Context
+import com.rpbritton.mapapp.core.model.PoiCategoryDef
 import com.rpbritton.mapapp.core.model.ProfilesYaml
+import com.rpbritton.mapapp.core.model.RasterColorPreset
 import com.rpbritton.mapapp.core.model.SportProfile
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.UserProfilesDocument
+import com.rpbritton.mapapp.core.model.layer.mergeMissingLayers
 import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,23 +50,23 @@ class ProfileRepository(
 
     init {
         migrateLegacyUserProfiles()
+        migrateBuiltInOverrides()
         val loaded = loadState()
         _catalog = MutableStateFlow(loaded.catalog)
         _importedKeys = MutableStateFlow(loaded.importedKeys)
     }
 
-    /** Imports or replaces one or more custom profiles from a profiles YAML file. Built-in keys are reserved. */
+    /** Imports or replaces one or more profiles from a profiles YAML file (including built-ins). */
     suspend fun importProfiles(yaml: String): Result<List<SportProfile>> = withContext(io) {
         runCatching {
             require(yaml.isNotBlank()) { "YAML is empty" }
             val parsed = SportProfileCatalog.parseYaml(yaml, difficultyMappingsYaml).profiles
-            val reserved = parsed.firstOrNull { it.key in builtInKeys }
-            require(reserved == null) { "Profile key '${reserved?.key}' belongs to a built-in profile" }
             val doc = loadUserDocument()
             // Validate the merged catalog before writing so a bad import cannot break loading.
             val merged = (doc.profiles + parsed).associateBy { it.key }.values.toList()
-            combinedCatalog(merged, doc.hiddenKeys)
-            writeDocument(merged, doc.hiddenKeys)
+            val nextHidden = doc.hiddenKeys - parsed.mapTo(HashSet()) { it.key }
+            combinedCatalog(merged, nextHidden)
+            writeDocument(merged, nextHidden)
             reload()
             parsed
         }
@@ -87,8 +90,13 @@ class ProfileRepository(
         runCatching {
             require(yaml.isNotBlank()) { "profiles.yaml is empty" }
             val doc = ProfilesYaml.decodeUserDocument(yaml, difficultyMappingsYaml)
-            combinedCatalog(doc.profiles, doc.hiddenKeys)
-            writeDocument(doc.profiles, doc.hiddenKeys)
+            val profiles = if (doc.version < ProfilesYaml.CURRENT_VERSION) {
+                migrateBuiltInProfiles(doc.profiles)
+            } else {
+                doc.profiles
+            }
+            combinedCatalog(profiles, doc.hiddenKeys)
+            writeDocument(profiles, doc.hiddenKeys)
             reload()
             Unit
         }
@@ -200,13 +208,51 @@ class ProfileRepository(
             .getOrDefault(UserProfilesDocument(emptyList()))
     }
 
-    private fun writeDocument(profiles: List<SportProfile>, hiddenKeys: Set<String>) {
+    private fun writeDocument(
+        profiles: List<SportProfile>,
+        hiddenKeys: Set<String>,
+        version: Int = ProfilesYaml.CURRENT_VERSION,
+    ) {
         if (profiles.isEmpty() && hiddenKeys.isEmpty()) {
             userFile.delete()
             return
         }
         userFile.parentFile?.mkdirs()
-        userFile.writeText(ProfilesYaml.encode(profiles, hiddenKeys = hiddenKeys))
+        userFile.writeText(ProfilesYaml.encode(profiles, hiddenKeys = hiddenKeys, version = version))
+    }
+
+    /**
+     * Older profile overrides were full copies of the bundled profile and therefore hid layers
+     * added by later app updates (for example `strava-personal`). Merge missing bundled layers
+     * into built-in overrides once per schema version.
+     */
+    private fun migrateBuiltInOverrides() {
+        if (!userFile.isFile) return
+        val raw = runCatching { userFile.readText() }.getOrNull() ?: return
+        val doc = runCatching { ProfilesYaml.decodeUserDocument(raw, difficultyMappingsYaml) }.getOrNull() ?: return
+        if (doc.version >= ProfilesYaml.CURRENT_VERSION) return
+        if (doc.profiles.isEmpty() && doc.hiddenKeys.isEmpty()) return
+        writeDocument(
+            migrateBuiltInProfiles(doc.profiles),
+            doc.hiddenKeys,
+            version = ProfilesYaml.CURRENT_VERSION,
+        )
+    }
+
+    private fun migrateBuiltInProfiles(profiles: List<SportProfile>): List<SportProfile> =
+        profiles.map { profile ->
+            val bundled = builtInCatalog.profileOrNull(profile.key) ?: return@map profile
+            profile.copy(
+                layers = mergeMissingLayers(profile.layers, bundled.layers),
+                rasterPresets = mergeMissingByKey(profile.rasterPresets, bundled.rasterPresets, RasterColorPreset::key),
+                poiCategories = mergeMissingByKey(profile.poiCategories, bundled.poiCategories, PoiCategoryDef::key),
+            )
+        }
+
+    private fun <T> mergeMissingByKey(saved: List<T>, bundled: List<T>, key: (T) -> String): List<T> {
+        val existing = saved.mapTo(HashSet()) { key(it) }
+        val missing = bundled.filter { key(it) !in existing }
+        return if (missing.isEmpty()) saved else saved + missing
     }
 
     /** Older builds stored one file per imported profile under `filesDir/profiles/`; merge them once. */

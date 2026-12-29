@@ -114,6 +114,7 @@ class MapSourcesTest {
                       tile_url: "https://basemap.example/{z}/{x}/{y}.pbf"
                   - id: trails
                     kind: trails
+                    enabled: false
                     settings:
                       tile_url: "https://trails.example/{z}/{x}/{y}.mvt"
                       style_asset: map_style/profile_mtb.json

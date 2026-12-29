@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Place
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +43,7 @@ import com.rpbritton.mapapp.core.model.ElevationSample
 import com.rpbritton.mapapp.core.model.GpxWaypoint
 import com.rpbritton.mapapp.core.model.Route
 import com.rpbritton.mapapp.core.model.RouteFormat
+import com.rpbritton.mapapp.core.map.MapPoiHit
 import com.rpbritton.mapapp.core.model.TrailFeature
 import com.rpbritton.mapapp.core.model.TrailProfile
 
@@ -201,6 +203,63 @@ internal fun TrailCard(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+ @Composable
+ internal fun PoiCard(
+    poi: MapPoiHit,
+    categoryTitle: String?,
+    accentColor: Color,
+    onClose: () -> Unit,
+) {
+    Card(
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(accentColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Place,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = poi.name?.takeIf { it.isNotBlank() } ?: "Point of interest",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!categoryTitle.isNullOrBlank()) {
+                    Text(
+                        text = categoryTitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Rounded.Close, contentDescription = "Close POI details")
             }
         }
     }

@@ -53,7 +53,6 @@ class DataGraph(context: Context) {
     private val httpClient: OkHttpClient = OkHttpClient.Builder().followRedirects(true).build()
     val cookieStore: CookieStore = KeystoreCookieStore(appContext)
     val overlayRepository = OverlayRepository(appContext, cookieStore, httpClient, segmentsDir)
-    val settingsRepository = SettingsRepository(appContext)
     val locationRepository = LocationRepository(appContext)
 
     /**
@@ -62,6 +61,7 @@ class DataGraph(context: Context) {
      * auth settings); adding a profile needs no Kotlin change.
      */
     val profileRepository = ProfileRepository(appContext)
+    val settingsRepository = SettingsRepository(appContext, profileRepository.catalog.value)
 
     private val database = RoutesDatabase.build(appContext)
     private val routeDao = database.routeDao()

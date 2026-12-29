@@ -526,7 +526,7 @@ private fun EmptyLibrary(onImport: () -> Unit) {
         Text("No routes yet", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Open a GPX with map-app or import one from device storage.",
+            "Open a GPX with Map App or import one from device storage.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,

@@ -3,9 +3,11 @@ package com.rpbritton.mapapp.core.data.settings
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.rpbritton.mapapp.core.model.AppSettings
 import com.rpbritton.mapapp.core.model.DistanceUnits
 import com.rpbritton.mapapp.core.model.MapCameraState
 import com.rpbritton.mapapp.core.model.ProfileSettings
+import com.rpbritton.mapapp.core.model.SportProfileCatalog
 import com.rpbritton.mapapp.core.model.TileFormat
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
@@ -90,6 +92,40 @@ class SettingsRepositoryTest {
 
         repository.setLayerStack("mtb", stack.drop(1))
         assertThat(repository.settings.first().profileSettings.getValue("mtb").layerStack).isEqualTo(stack.drop(1))
+    }
+
+     @Test
+     fun `layer stack migration adds newly bundled layers once`() {
+        val catalog = SportProfileCatalog.parseYaml(
+            """
+            profiles:
+              - key: a
+                title: A
+                layers:
+                  - id: basemap
+                    kind: basemap
+                  - id: new-layer
+                    kind: raster
+                    settings:
+                      tile_url: "https://example.com/{z}/{x}/{y}.png"
+                legends: []
+            """.trimIndent(),
+        )
+        val repository = SettingsRepository(context, catalog)
+        val old = AppSettings(
+            layerMigrationVersion = 3,
+            profileSettings = mapOf(
+                "a" to ProfileSettings(
+                    layerStack = listOf(
+                        MapLayerInstance(id = "basemap", title = "Basemap", config = BasemapLayerConfig()),
+                    ),
+                ),
+            ),
+        )
+        val migrated = repository.migrateLegacyLayers(old)
+        assertThat(migrated.layerMigrationVersion).isEqualTo(AppSettings.LAYER_MIGRATION_VERSION)
+        assertThat(migrated.profileSettings.getValue("a").layerStack!!.map { it.id })
+            .containsExactly("basemap", "new-layer").inOrder()
     }
 
     @Test

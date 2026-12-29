@@ -122,6 +122,33 @@ class OfflineDownloaderTest {
     }
 
     @Test
+    fun `overlapping routes reuse cached tiles from an earlier route`() = runTest {
+        val store = InMemoryTileStore()
+        val calls = CopyOnWriteArrayList<TileKey>()
+        val upstream = TileUpstream { source, coord ->
+            val k = TileKey(source, coord)
+            calls += k
+            data(k, size = 10)
+        }
+        val downloader = OfflineDownloader(store, upstream)
+        val first = downloader.download("route-a", spec) as OfflineDownloadResult.Completed
+        assertThat(first.downloaded).isEqualTo(keys.size)
+
+        val narrowerSpec = OfflineSpec(bounds = routeBounds, bufferKm = 0.0, ranges = spec.ranges)
+        val narrowerKeys = CorridorCalculator.keys(narrowerSpec)
+        assertThat(narrowerKeys).isNotEmpty()
+        assertThat(narrowerKeys.all { it in keys }).isTrue()
+        calls.clear()
+
+        val second = downloader.download("route-b", narrowerSpec) as OfflineDownloadResult.Completed
+        assertThat(second.downloaded).isEqualTo(0)
+        assertThat(second.skipped).isEqualTo(narrowerKeys.size)
+        assertThat(calls).isEmpty()
+        assertThat(store.stats().totalTiles).isEqualTo(keys.size)
+        assertThat(store.routeTileCount("route-b")).isEqualTo(narrowerKeys.size)
+    }
+
+    @Test
     fun `upstream failure rolls back pins and newly downloaded tiles`() = runTest {
         val store = InMemoryTileStore()
         val served = AtomicInteger(0)

@@ -22,6 +22,7 @@ import com.rpbritton.mapapp.core.model.OverlayAuthState
 import com.rpbritton.mapapp.core.model.Route
 import com.rpbritton.mapapp.core.model.SportProfile
 import com.rpbritton.mapapp.core.model.SportProfileCatalog
+import com.rpbritton.mapapp.core.map.MapPoiHit
 import com.rpbritton.mapapp.core.model.TrailFeature
 import com.rpbritton.mapapp.core.model.TrailProfile
 import com.rpbritton.mapapp.core.model.hasEnabledExpiredAuth
@@ -50,6 +51,7 @@ data class MapUiState(
     val selectedTrail: TrailFeature? = null,
     val selectedTrailGeometry: String? = null,
     val selectedTrailColorHex: String? = null,
+    val selectedPoi: MapPoiHit? = null,
     val selectedWaypoint: GpxWaypoint? = null,
     val selectedTrailProfile: TrailProfile? = null,
     val selectedTrailProfileLoading: Boolean = false,
@@ -139,6 +141,7 @@ class MapViewModel(
                 selectedTrail = null,
                 selectedTrailGeometry = null,
                 selectedTrailColorHex = null,
+                selectedPoi = null,
                 selectedTrailProfile = null,
                 selectedTrailProfileLoading = false,
                 selectedWaypoint = null,
@@ -176,6 +179,7 @@ class MapViewModel(
                 selectedTrail = feature,
                 selectedTrailGeometry = if (feature != null) geometryJson else null,
                 selectedTrailColorHex = if (feature != null) colorHex else null,
+                selectedPoi = null,
                 selectedTrailProfile = null,
                 selectedTrailProfileLoading = feature != null && points.size >= 2,
                 selectedWaypoint = null,
@@ -198,11 +202,28 @@ class MapViewModel(
         }
     }
 
+    /** Shows the tapped POI card; the selected route stays active underneath. */
+    fun selectPoi(poi: MapPoiHit?) {
+        _state.update { state ->
+            state.copy(
+                selectedPoi = poi,
+                selectedWaypoint = null,
+                selectedTrail = if (poi != null) null else state.selectedTrail,
+                selectedTrailGeometry = if (poi != null) null else state.selectedTrailGeometry,
+                selectedTrailColorHex = if (poi != null) null else state.selectedTrailColorHex,
+                selectedTrailProfile = if (poi != null) null else state.selectedTrailProfile,
+                selectedTrailProfileLoading = if (poi != null) false else state.selectedTrailProfileLoading,
+                scrubLatLng = if (poi != null) null else state.scrubLatLng,
+            )
+        }
+    }
+
     /** Shows the tapped GPX waypoint card; returning from it restores the active route. */
     fun selectWaypoint(waypoint: GpxWaypoint?) {
         _state.update { state ->
             state.copy(
                 selectedWaypoint = waypoint,
+                selectedPoi = if (waypoint != null) null else state.selectedPoi,
                 selectedTrail = if (waypoint != null) null else state.selectedTrail,
                 selectedTrailGeometry = if (waypoint != null) null else state.selectedTrailGeometry,
                 selectedTrailColorHex = if (waypoint != null) null else state.selectedTrailColorHex,

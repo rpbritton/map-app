@@ -9,19 +9,23 @@ import org.yaml.snakeyaml.Yaml
 data class UserProfilesDocument(
     val profiles: List<SportProfile>,
     val hiddenKeys: Set<String> = emptySet(),
+    val version: Int = ProfilesYaml.CURRENT_VERSION,
 )
 
 /** Writes the single `profiles.yaml` document (`profiles:` list plus shared presets). */
 object ProfilesYaml {
+    const val CURRENT_VERSION = 2
+
     fun encode(
         profiles: List<SportProfile>,
         defaultKey: String? = null,
         hiddenKeys: Set<String> = emptySet(),
+        version: Int = CURRENT_VERSION,
     ): String {
         val sharedPresets = profiles.map { it.rasterPresets }.distinct().singleOrNull()
         val sharedPoiCategories = profiles.map { it.poiCategories }.distinct().singleOrNull()
         val root = linkedMapOf<String, Any?>(
-            "version" to 1,
+            "version" to version,
             "default" to defaultKey,
             "raster_presets" to sharedPresets?.map(::presetToMap),
             "poi_categories" to sharedPoiCategories?.map(::poiCategoryToMap),
@@ -56,7 +60,8 @@ object ProfilesYaml {
             .orEmpty()
             .mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
             .toSet()
-        return UserProfilesDocument(profiles, hidden)
+        val version = (root["version"] as? Number)?.toInt() ?: 1
+        return UserProfilesDocument(profiles, hidden, version)
     }
 
     private fun profileToMap(

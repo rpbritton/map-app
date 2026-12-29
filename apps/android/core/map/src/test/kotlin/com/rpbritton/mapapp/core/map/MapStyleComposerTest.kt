@@ -10,6 +10,7 @@ import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
+import com.rpbritton.mapapp.core.model.layer.resolvedTileUrl
 import com.rpbritton.mapapp.core.model.layer.BasemapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.TrailsLayerConfig
 import java.io.File
@@ -254,6 +255,30 @@ class MapStyleComposerTest {
         val filtered = compose(mtb, blank)
         assertThat(layerIds(filtered)).contains("strava-yearly-raster")
         assertThat(layerIds(filtered)).doesNotContain("strava-weekly-raster")
+    }
+
+    @Test
+    fun `raster layer with missing URL variables stays hidden until configured`() {
+        val mtb = catalog.profile("mtb")
+        val enabled = mtb.layers.map {
+            if (it.id == "strava-personal") it.copy(enabled = true) else it
+        }
+        val unresolved = compose(mtb, enabled)
+        assertThat(layerIds(unresolved)).doesNotContain("strava-personal-raster")
+
+        val personal = mtb.layers.first { it.id == "strava-personal" }
+        val config = personal.config as RasterLayerConfig
+        val resolvedConfig = config.copy(urlVariables = mapOf("athlete_id" to "12345"))
+        val resolvedLayers = enabled.map {
+            if (it.id == "strava-personal") it.copy(config = resolvedConfig) else it
+        }
+        val resolved = compose(mtb, resolvedLayers)
+        val path = TileCatalog.overlayTilePath(
+            heatmapAuthProviderId(resolvedConfig.loginUrl, resolvedConfig.cookieDomain),
+            resolvedConfig.resolvedTileUrl(),
+        )
+        assertThat(resolved["sources"]!!.jsonObject["raster-strava-personal"]!!.jsonObject["tiles"]!!.jsonArray.first().jsonPrimitive.content)
+            .isEqualTo("$tiles/overlay/$path/{z}/{x}/{y}.png")
     }
 
     @Test

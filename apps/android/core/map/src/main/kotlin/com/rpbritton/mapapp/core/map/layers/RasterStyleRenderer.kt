@@ -6,6 +6,7 @@ import com.rpbritton.mapapp.core.model.layer.MapLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.missingUrlVariables
 import com.rpbritton.mapapp.core.model.layer.rasterPresetFor
 import com.rpbritton.mapapp.core.model.layer.resolvedTileUrl
 import kotlinx.serialization.json.JsonElement
@@ -22,7 +23,7 @@ object RasterStyleRenderer : MapLayerStyleRenderer {
 
     override fun render(context: LayerStyleContext, layer: MapLayerInstance, config: MapLayerConfig) {
         val raster = config as RasterLayerConfig
-        if (raster.tileUrl.isBlank()) return
+        if (raster.tileUrl.isBlank() || raster.missingUrlVariables().isNotEmpty()) return
         val srcId = "raster-${layer.id}"
         val providerId = heatmapAuthProviderId(raster.loginUrl, raster.cookieDomain)
         val overlayPath = TileCatalog.overlayTilePath(providerId, raster.resolvedTileUrl())

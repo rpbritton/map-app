@@ -436,7 +436,7 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
                     Column {
                         Text("ABOUT", style = OverlineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(8.dp))
-                        Text("map-app $appVersion", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Map App $appVersion", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Offline-first outdoor map configured by profiles.yaml. Map data © OpenStreetMap contributors. Terrain: Mapzen / AWS Elevation Tiles.",

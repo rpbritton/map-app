@@ -58,6 +58,7 @@ import com.rpbritton.mapapp.core.model.heatmapAuthProviderId
 import com.rpbritton.mapapp.core.model.isValidTileUrlTemplate
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.missingUrlVariables
 import com.rpbritton.mapapp.core.model.normalizedCookieDomain
 import com.rpbritton.mapapp.feature.map.ProviderLoginTarget
 
@@ -108,6 +109,15 @@ object RasterLayerEditor : LayerEditor {
         )
         Spacer(Modifier.height(8.dp))
         TileTemplateField(config = config, onConfig = onConfig)
+        val missingVariables = config.missingUrlVariables()
+        if (missingVariables.isNotEmpty()) {
+            Text(
+                "Set ${missingVariables.joinToString()} to load this layer.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         for ((key, value) in config.urlVariables) {
             UrlVariableField(key = key, value = value) { next ->
                 onConfig(config.copy(urlVariables = config.urlVariables + (key to next)))
@@ -231,32 +241,36 @@ private fun RasterPresetSwatches(
     }
 }
 
- @Composable
- private fun UrlVariableField(
-     key: String,
-     value: String,
-     onChange: (String) -> Unit,
- ) {
-     val focusManager = LocalFocusManager.current
-     var current by remember(key, value) { mutableStateOf(value) }
-     OutlinedTextField(
-         value = current,
-         onValueChange = { current = it },
-         label = { Text("URL variable: $key") },
-         supportingText = { Text("Replaces {$key} in Tile URL") },
-         singleLine = true,
-         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-         keyboardActions = KeyboardActions(onDone = {
-             onChange(current.trim())
-             focusManager.clearFocus()
-         }),
-         modifier = Modifier
-             .fillMaxWidth()
-             .onFocusChanged { state ->
-                 if (!state.isFocused && current.trim() != value) onChange(current.trim())
-             },
-     )
- }
+@Composable
+private fun UrlVariableField(
+    key: String,
+    value: String,
+    onChange: (String) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    var current by remember(key, value) { mutableStateOf(value) }
+    val title = key.split('_').joinToString(" ") { part ->
+        part.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+    }
+    OutlinedTextField(
+        value = current,
+        onValueChange = { current = it },
+        label = { Text(title) },
+        isError = current.isBlank(),
+        supportingText = { Text("Required value for {$key} in Tile URL") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = {
+            onChange(current.trim())
+            focusManager.clearFocus()
+        }),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { state ->
+                if (!state.isFocused && current.trim() != value) onChange(current.trim())
+            },
+    )
+}
 
  @Composable
  private fun TileTemplateField(

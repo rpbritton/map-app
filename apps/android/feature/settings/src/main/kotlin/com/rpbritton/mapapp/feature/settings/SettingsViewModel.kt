@@ -170,7 +170,7 @@ class SettingsViewModel(
                 .onSuccess { bytes ->
                     val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
                         .format(java.util.Date())
-                    onReady("map-app-backup-$stamp.zip", bytes)
+                    onReady("Map-App-Backup-$stamp.zip", bytes)
                 }
                 .onFailure { error ->
                     _state.update { it.copy(message = "Backup failed: ${error.message ?: "unknown error"}") }

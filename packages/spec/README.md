@@ -136,7 +136,8 @@ unauthenticated tile requests.
 The app loads the bundled `profiles.yaml` plus user-imported profiles stored together in one
 app-private `profiles.yaml` file. Settings → **Profiles** → **Import profiles.yaml** validates one
 or more profiles and switches to the first; **Export** saves the active profile as YAML. Imported
-profiles can be deleted; built-in keys are reserved for import. At the bottom of Layer settings,
+profiles can be deleted; importing a built-in key replaces its override, and old overrides are
+migrated to gain newly bundled layers on update. At the bottom of Layer settings,
 the active profile selector has **New profile / Rename / Remove** (removing a built-in writes its
 key to `hidden_profiles` in the app-private `profiles.yaml`; the last profile cannot be removed).
 The layer stack is first: tap a row to expand it, hold and drag a row to reorder, and use the

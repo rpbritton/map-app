@@ -90,6 +90,35 @@ class OfflineCachePlannerTest {
     }
 
     @Test
+    fun `trail core source is planned even when the trail layer is disabled`() {
+        val catalog = SportProfileCatalog.parseYaml(
+            """
+            profiles:
+              - key: a
+                title: A
+                offline:
+                  trails_min_zoom: 9
+                  trails_max_zoom: 14
+                layers:
+                  - id: trails
+                    kind: trails
+                    enabled: false
+                    settings:
+                      style_asset: map_style/profile_mtb.json
+                legends: []
+            """.trimIndent(),
+        )
+        val ranges = OfflineCachePlanner.coreZoomRanges(catalog)
+        assertThat(ranges[TileCatalog.SOURCE_TRAILS]).isEqualTo(9..14)
+        val spec = CorridorCalculator.spec(
+            routeBounds = com.rpbritton.mapapp.core.model.GeoBounds(47.0, 9.5, 47.2, 9.7),
+            bufferKm = 1,
+            coreZoomRanges = ranges,
+        )
+        assertThat(spec.ranges.map { it.source }).contains(TileCatalog.SOURCE_TRAILS)
+    }
+
+    @Test
     fun `profile offline defaults and raster layer ranges drive offline planning`() {
         val yaml = """
             key: a

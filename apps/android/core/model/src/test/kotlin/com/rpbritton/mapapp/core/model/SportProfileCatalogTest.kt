@@ -5,6 +5,7 @@ import com.rpbritton.mapapp.core.model.layer.ArrowsLayerConfig
 import com.rpbritton.mapapp.core.model.layer.MapLayerKind
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
+import com.rpbritton.mapapp.core.model.layer.missingUrlVariables
 import com.rpbritton.mapapp.core.model.layer.resolvedTileUrl
 import com.rpbritton.mapapp.core.model.layer.RouteLayerConfig
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
@@ -90,7 +91,13 @@ class SportProfileCatalogTest {
         val personal = mtb.layers.first { it.id == "strava-personal" }.config as RasterLayerConfig
         assertThat(personal.urlVariables).containsExactly("athlete_id", "")
         assertThat(personal.resolvedTileUrl()).contains("{athlete_id}")
+        assertThat(personal.missingUrlVariables()).containsExactly("athlete_id")
+        assertThat(personal.copy(urlVariables = mapOf("athlete_id" to "12345")).missingUrlVariables()).isEmpty()
+        assertThat(personal.copy(urlVariables = mapOf("athlete_id" to "12345")).resolvedTileUrl())
+            .contains("/tiles/12345/orange/")
+        assertThat(personal.minZoom).isEqualTo(6)
         assertThat(personal.maxZoom).isEqualTo(14)
+        assertThat(personal.tileSize).isEqualTo(512)
         assertThat(mtb.layers.first { it.id == "strava-personal" }.enabled).isFalse()
         assertThat(sharedAuth).hasSize(9)
         assertThat(sharedAuth.map { heatmapAuthProviderId(it.loginUrl, it.cookieDomain) }.distinct()).hasSize(1)

@@ -118,7 +118,13 @@ object RasterLayerType : MapLayerType {
 
     override fun subtitle(config: MapLayerConfig): String {
         val raster = config as RasterLayerConfig
-        return if (raster.tileUrl.isBlank()) "Raster tiles" else "Tiles · ${hostOfUrlTemplate(raster.tileUrl)}"
+        if (raster.tileUrl.isBlank()) return "Raster tiles"
+        val missing = raster.missingUrlVariables()
+        return if (missing.isNotEmpty()) {
+            "Tiles · set ${missing.joinToString()}"
+        } else {
+            "Tiles · ${hostOfUrlTemplate(raster.tileUrl)}"
+        }
     }
 
     override fun encode(config: MapLayerConfig): Map<String, Any?> {
@@ -150,3 +156,7 @@ fun RasterLayerConfig.resolvedTileUrl(): String {
     }
     return url
 }
+
+/** URL variable names that still need a non-blank value before the layer can load tiles. */
+fun RasterLayerConfig.missingUrlVariables(): List<String> =
+    urlVariables.filterValues { it.isBlank() }.keys.toList()

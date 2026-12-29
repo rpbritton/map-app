@@ -18,6 +18,7 @@ import com.rpbritton.mapapp.core.model.layer.MapLayerInstance
 import com.rpbritton.mapapp.core.model.layer.PoiLayerConfig
 import com.rpbritton.mapapp.core.model.layer.RasterLayerConfig
 import com.rpbritton.mapapp.core.model.layer.SegmentsLayerConfig
+import com.rpbritton.mapapp.core.model.layer.mergeMissingLayers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.ListSerializer
@@ -27,7 +28,10 @@ import kotlinx.serialization.json.Json
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-class SettingsRepository(context: Context) {
+class SettingsRepository(
+    context: Context,
+    private val catalog: SportProfileCatalog? = null,
+) {
     private val store = context.applicationContext.settingsDataStore
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val defaults = AppSettings()
@@ -124,8 +128,11 @@ class SettingsRepository(context: Context) {
         ).normalized()
     }
 
+    internal fun migrateLegacyLayers(settings: AppSettings): AppSettings =
+        migrateLegacyLayers(settings, catalog)
+
     /** One-way migrations for saved layer stacks; runs once per [AppSettings.LAYER_MIGRATION_VERSION]. */
-    private fun migrateLegacyLayers(settings: AppSettings): AppSettings {
+    private fun migrateLegacyLayers(settings: AppSettings, catalog: SportProfileCatalog?): AppSettings {
         if (settings.layerMigrationVersion >= AppSettings.LAYER_MIGRATION_VERSION) return settings
         val migratedProfiles = settings.profileSettings.mapValues { (_, profileSettings) ->
             val stack = profileSettings.layerStack ?: return@mapValues profileSettings
@@ -162,8 +169,18 @@ class SettingsRepository(context: Context) {
             }
             if (migrated == stack) profileSettings else profileSettings.copy(layerStack = migrated)
         }
+        val withBundledLayers = if (catalog == null) {
+            migratedProfiles
+        } else {
+            migratedProfiles.mapValues { (key, profileSettings) ->
+                val stack = profileSettings.layerStack ?: return@mapValues profileSettings
+                val profile = catalog.profileOrNull(key) ?: return@mapValues profileSettings
+                val merged = mergeMissingLayers(stack, profile.layers)
+                if (merged == stack) profileSettings else profileSettings.copy(layerStack = merged)
+            }
+        }
         return settings.copy(
-            profileSettings = migratedProfiles,
+            profileSettings = withBundledLayers,
             layerMigrationVersion = AppSettings.LAYER_MIGRATION_VERSION,
         )
     }

@@ -16,6 +16,41 @@ data class MapLayerInstance(
     val kindKey: String get() = kind.key
 }
 
+/**
+ * Adds bundled layers introduced by an app update to a previously saved stack without changing
+ * the user's existing layer order/settings. New bundled layers are inserted immediately before
+ * the next bundled layer that follows them in [bundled]; layers the user removed are not
+ * distinguished here, so callers should run this only once per app schema migration.
+ */
+fun mergeMissingLayers(
+    saved: List<MapLayerInstance>,
+    bundled: List<MapLayerInstance>,
+): List<MapLayerInstance> {
+    val savedIds = saved.mapTo(HashSet()) { it.id }
+    if (bundled.all { it.id in savedIds }) return saved
+    val bundledOrder = bundled.withIndex().associate { (index, layer) -> layer.id to index }
+    val added = HashSet<String>()
+    val result = ArrayList<MapLayerInstance>(saved.size + bundled.size)
+
+    fun addBundledBefore(index: Int) {
+        for ((bundleIndex, layer) in bundled.withIndex()) {
+            if (bundleIndex >= index) break
+            if (layer.id in savedIds || !added.add(layer.id)) continue
+            result += layer
+        }
+    }
+
+    for (layer in saved) {
+        bundledOrder[layer.id]?.let(::addBundledBefore)
+        result += layer
+    }
+    for (layer in bundled) {
+        if (layer.id in savedIds || !added.add(layer.id)) continue
+        result += layer
+    }
+    return result
+}
+
 @Serializable
 sealed interface MapLayerConfig {
     val kind: MapLayerKind
