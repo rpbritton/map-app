@@ -3,8 +3,8 @@
 Minimal, offline-first Android outdoor map and GPX viewer driven by YAML profiles in one
 `profiles.yaml` file (Mountain bike, Hiking, Gravel). No cloud account or Drive integration: GPX
 opens from **Open with / Share** or the file picker, focuses on the map, and can be cached offline
-per corridor. Optional raster overlays, including authenticated Strava heatmaps, are configured
-entirely in YAML or Map → Layer settings.
+per corridor. Optional raster overlays, including authenticated heatmaps, are configured entirely
+in YAML or Map → Layer settings.
 
 ## Screenshots
 
@@ -24,10 +24,10 @@ More captures (POI editor, color picker, sign-in, route actions) are in `docs/sc
 - **Raster layers and auth.** `kind: raster` supports XYZ PNG/MVT URLs, optional cookie sign-in,
   colour presets/gradients, opacity, zoom/tile-size/offline ranges, request settings and
   `url_variables` placeholders. Cache/source identity derives from the resolved tile URL. Bundled
-  profiles include disabled Strava yearly/weekly layers and a personal layer with an `athlete_id`
-  variable; unfilled layers stay hidden with a prompt. Layers sharing a cookie domain share one
-  WebView session, cookies, headers and rate limit. Strava integration is unofficial and for
-  personal offline use only—do not redistribute tiles.
+  profiles include disabled authenticated heatmap layers, including a personal layer with an
+  `athlete_id` variable; unfilled layers stay hidden with a prompt. Layers sharing a cookie domain
+  share one WebView session, cookies, headers and rate limit. Signed-in tile providers are
+  unofficial personal integrations; cached tiles are for local use only—do not redistribute them.
 - **POIs, trails and basemap.** Generic profile POI categories render selectable markers/labels
   with a detail card. Trails use OSM MTB/hiking/gravel grades with automatic regional difficulty
   mapping; route highlights, arrows and labels draw from configured basemap/trail sources
@@ -96,7 +96,7 @@ or users must uninstall and lose local data. Pushing a `v*` tag runs
 
 - Trail difficulty coverage depends on OSM tagging and low-detail Sourdough tiles omit some
   difficulty tags. Change `tile_url` or `terrain_url` to use compatible alternative sources.
-- Strava heatmap access is unofficial and can change. Public low-res tiles stop at z11;
-  authenticated tiles use z11–15 and are overzoomed above z15.
+- Authenticated heatmap endpoints are unofficial and can change. Some public low-res tiles stop at
+  z11; authenticated tiles use z11–15 and are overzoomed above z15.
 - MapLibre Native Android has no DEM terrain mesh; tilt uses stronger hillshade relief plus
   building extrusions.

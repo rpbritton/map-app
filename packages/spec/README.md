@@ -47,9 +47,8 @@ them. Adding a profile, layer instance or map feature does not require Kotlin br
       full `tile_url` hash, so identical URLs share cached tiles and distinct URLs never collide.
       When `login_url` is present, the WebView page is also used as the `Referer` and native tile
       requests use the WebView UA plus image/Sec-Fetch headers, with per-session throttling. The
-      bundled profiles include disabled Strava yearly/weekly examples using the authenticated
-      `content-a.strava.com` endpoints and `https://www.strava.com/maps/global-heatmap`, plus a
-      Strava personal layer with `url_variables: { athlete_id: "" }` (set the athlete id in Layer
+      bundled profiles include disabled authenticated heatmap examples (yearly, weekly and a
+      personal layer with `url_variables: { athlete_id: "" }`; set the athlete id in Layer
       settings to enable it).
     - `segments`: **disabled in code** for now. The model/renderer/editor/cleaner modules remain
       dormant for a future iteration; YAML with `kind: segments` is rejected and legacy saved
@@ -90,26 +89,26 @@ raster_presets:
       - { offset: 1.0, color: "#DF0000", alpha: 0.63 }
 
 layers:
-  - id: strava-yearly
+  - id: heatmap-yearly
     kind: raster
-    title: Strava yearly
+    title: Heatmap yearly
     enabled: false
-    settings: &strava_auth
-      login_url: "https://www.strava.com/maps/global-heatmap"
-      cookie_domain: strava.com
+    settings: &heatmap_auth
+      login_url: "https://example.com/maps/heatmap"
+      cookie_domain: example.com
       tile_format: png
       color_preset: orange
       opacity: 0.62
-      tile_url: "https://content-a.strava.com/identified/globalheat/sport_MountainBikeRide/hot/{z}/{x}/{y}.png?v=19"
-  - id: strava-weekly
+      tile_url: "https://tiles.example.com/heatmap/yearly/{z}/{x}/{y}.png"
+  - id: heatmap-weekly
     kind: raster
-    title: Strava weekly
+    title: Heatmap weekly
     enabled: false
     settings:
-      <<: *strava_auth
+      <<: *heatmap_auth
       color_preset: weekly
       opacity: 1.0
-      tile_url: "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_MountainBikeRide&format=png&colormap=grayscale&missing=empty"
+      tile_url: "https://tiles.example.com/heatmap/weekly/{z}/{x}/{y}.png"
   - id: water-sources
     kind: pois
     title: Water sources
@@ -123,8 +122,7 @@ layers:
 
 `raster_presets` entries may define a `gradient` (sorted `offset` + `color` + `alpha` stops).
 When present, the local tile server colorizes PNG intensity tiles (red channel) with that ramp;
-this is how Strava's grayscale weekly heatmap gets its transparent rainbow rendering. Presets
-without `gradient` keep normal colored tiles and apply `hue_rotate`/`saturation`/`contrast`.
+presets without `gradient` keep normal colored tiles and apply `hue_rotate`/`saturation`/`contrast`.
 
 Auth is deduplicated internally, not declared as a provider: equal normalized cookie domains
 (explicit `cookie_domain`, otherwise the `login_url` host) map to one internal auth id and share

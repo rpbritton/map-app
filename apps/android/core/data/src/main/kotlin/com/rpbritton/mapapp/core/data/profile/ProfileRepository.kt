@@ -228,8 +228,8 @@ class ProfileRepository(
 
     /**
      * Older profile overrides were full copies of the bundled profile and therefore hid layers
-     * added by later app updates (for example `strava-personal`). Merge missing bundled layers
-     * into built-in overrides once per schema version.
+     * added by later app updates. Merge missing bundled layers into built-in overrides once per
+     * schema version.
      */
     private fun migrateBuiltInOverrides() {
         if (!userFile.isFile) return

@@ -91,7 +91,7 @@ profiles:
 
       - id: strava-yearly
         kind: raster
-        title: Strava yearly
+        title: Heatmap yearly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/identified/globalheat/sport_MountainBikeRide/hot/{z}/{x}/{y}.png?v=19"
@@ -102,7 +102,7 @@ profiles:
 
       - id: strava-weekly
         kind: raster
-        title: Strava weekly
+        title: Heatmap weekly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_MountainBikeRide&format=png&colormap=grayscale&missing=empty"
@@ -113,7 +113,7 @@ profiles:
 
       - id: strava-personal
         kind: raster
-        title: Strava personal
+        title: Personal heatmap
         enabled: false
         settings:
           tile_url: "https://personal-heatmaps-external.strava.com/tiles/{athlete_id}/orange/{z}/{x}/{y}.png?missing=empty&filter_type=all&include_everyone=true&include_followers_only=true&include_only_me=true&respect_privacy_zones=false&include_commutes=false"
@@ -216,7 +216,7 @@ profiles:
 
       - id: strava-yearly
         kind: raster
-        title: Strava yearly
+        title: Heatmap yearly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/identified/globalheat/sport_Hike/hot/{z}/{x}/{y}.png?v=19"
@@ -227,7 +227,7 @@ profiles:
 
       - id: strava-weekly
         kind: raster
-        title: Strava weekly
+        title: Heatmap weekly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_Hike&format=png&colormap=grayscale&missing=empty"
@@ -238,7 +238,7 @@ profiles:
 
       - id: strava-personal
         kind: raster
-        title: Strava personal
+        title: Personal heatmap
         enabled: false
         settings:
           tile_url: "https://personal-heatmaps-external.strava.com/tiles/{athlete_id}/orange/{z}/{x}/{y}.png?missing=empty&filter_type=all&include_everyone=true&include_followers_only=true&include_only_me=true&respect_privacy_zones=false&include_commutes=false"
@@ -323,7 +323,7 @@ profiles:
 
       - id: strava-yearly
         kind: raster
-        title: Strava yearly
+        title: Heatmap yearly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/identified/globalheat/sport_GravelRide/hot/{z}/{x}/{y}.png?v=19"
@@ -334,7 +334,7 @@ profiles:
 
       - id: strava-weekly
         kind: raster
-        title: Strava weekly
+        title: Heatmap weekly
         enabled: false
         settings:
           tile_url: "https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=sport_GravelRide&format=png&colormap=grayscale&missing=empty"
@@ -345,7 +345,7 @@ profiles:
 
       - id: strava-personal
         kind: raster
-        title: Strava personal
+        title: Personal heatmap
         enabled: false
         settings:
           tile_url: "https://personal-heatmaps-external.strava.com/tiles/{athlete_id}/orange/{z}/{x}/{y}.png?missing=empty&filter_type=all&include_everyone=true&include_followers_only=true&include_only_me=true&respect_privacy_zones=false&include_commutes=false"
