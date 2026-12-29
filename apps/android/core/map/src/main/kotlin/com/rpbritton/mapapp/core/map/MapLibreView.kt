@@ -36,6 +36,7 @@ import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.VectorSource
+import org.maplibre.geojson.Feature
 import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -160,33 +161,26 @@ class MapController {
      * Style operations are best-effort: MapLibre throws if a Style object becomes stale while a
      * newer style is loading, which can happen transiently during recomposition/navigation.
      */
-    fun setRoutes(geoJson: String) {
-        runCatching { style?.getSourceAs<GeoJsonSource>("routes")?.setGeoJson(geoJson) }
-    }
+    fun setRoutes(geoJson: String) = setSourceGeoJson("routes", geoJson)
 
-    fun setSegments(geoJson: String) {
-        runCatching { style?.getSourceAs<GeoJsonSource>("segments")?.setGeoJson(geoJson) }
-    }
+    fun setSegments(geoJson: String) = setSourceGeoJson("segments", geoJson)
 
     /** Waypoints of the selected route (empty collection hides them). */
-    fun setWaypoints(geoJson: String) {
-        runCatching { style?.getSourceAs<GeoJsonSource>("waypoints")?.setGeoJson(geoJson) }
-    }
+    fun setWaypoints(geoJson: String) = setSourceGeoJson("waypoints", geoJson)
 
     /** Highlights a tapped trail geometry with its difficulty colour (null clears the highlight). */
     fun setSelectedTrailGeometry(geometryJson: String?, colorHex: String) {
-        val data = MapGeoJson.selectedTrail(geometryJson, colorHex)
-        runCatching { style?.getSourceAs<GeoJsonSource>("selected-trail")?.setGeoJson(data) }
+        setSourceGeoJson("selected-trail", MapGeoJson.selectedTrail(geometryJson, colorHex))
     }
 
     /** Marker on the route/trail at the currently scrubbed elevation-profile position. */
-    fun setScrubMarker(latLng: LatLng?) {
-        runCatching { style?.getSourceAs<GeoJsonSource>("scrub-marker")?.setGeoJson(MapGeoJson.point(latLng)) }
-    }
+    fun setScrubMarker(latLng: LatLng?) = setSourceGeoJson("scrub-marker", MapGeoJson.point(latLng))
 
     /** User's current location marker (null hides it). */
-    fun setUserLocation(latLng: LatLng?) {
-        runCatching { style?.getSourceAs<GeoJsonSource>("user-location")?.setGeoJson(MapGeoJson.point(latLng)) }
+    fun setUserLocation(latLng: LatLng?) = setSourceGeoJson("user-location", MapGeoJson.point(latLng))
+
+    private fun setSourceGeoJson(sourceId: String, geoJson: String) {
+        runCatching { style?.getSourceAs<GeoJsonSource>(sourceId)?.setGeoJson(geoJson) }
     }
 
     /** Centers on the user's location at a useful trail zoom without changing bearing/tilt. */
@@ -289,43 +283,29 @@ class MapController {
     fun poiAt(latLng: LatLng): MapPoiHit? {
         val m = map ?: return null
         val rect = tapRect(m, latLng, radiusDp = 14f) ?: return null
-        val layerIds = style?.layers.orEmpty()
-            .map { it.id }
-            .filter { id ->
-                id.endsWith("-poi-markers") || id.endsWith("-water-markers") ||
-                    id.endsWith("-poi-labels") || id.endsWith("-water-labels")
-            }
-        for (layerId in layerIds.asReversed()) {
-            val features = runCatching { m.queryRenderedFeatures(rect, layerId) }.getOrDefault(emptyList())
-            if (features.isEmpty()) continue
-            val feature = features.firstOrNull { !it.getStringProperty("name").isNullOrBlank() } ?: features.first()
-            return MapPoiHit(
-                name = feature.getStringProperty("name")?.takeIf { it.isNotBlank() },
-                category = (feature.getStringProperty("subclass") ?: feature.getStringProperty("class"))
-                    ?.takeIf { it.isNotBlank() },
-            )
-        }
-        return null
+        val features = topLayerFeatures(
+            m,
+            rect,
+            listOf("-poi-markers", "-water-markers", "-poi-labels", "-water-labels"),
+        )
+        val feature = features.firstOrNull { !it.getStringProperty("name").isNullOrBlank() }
+            ?: features.firstOrNull()
+            ?: return null
+        return MapPoiHit(
+            name = feature.getStringProperty("name")?.takeIf { it.isNotBlank() },
+            category = (feature.getStringProperty("subclass") ?: feature.getStringProperty("class"))
+                ?.takeIf { it.isNotBlank() },
+        )
     }
 
     /** The rendered vector trail under [latLng], preferring named trails when lines overlap. */
     fun trailAt(latLng: LatLng): MapTrailHit? {
         val m = map ?: return null
         val rect = tapRect(m, latLng) ?: return null
-        val trailLayerIds = style?.layers.orEmpty()
-            .map { it.id }
-            .filter { it.endsWith("-trail-line") }
-        val hitFeatures = buildList {
-            for (layerId in trailLayerIds.asReversed()) {
-                val layerFeatures = runCatching { m.queryRenderedFeatures(rect, layerId) }.getOrDefault(emptyList())
-                if (layerFeatures.isNotEmpty()) {
-                    addAll(layerFeatures)
-                    break
-                }
-            }
-        }
-        if (hitFeatures.isEmpty()) return null
-        val feature = hitFeatures.firstOrNull { !it.getStringProperty("name").isNullOrBlank() } ?: hitFeatures.first()
+        val hitFeatures = topLayerFeatures(m, rect, listOf("-trail-line"))
+        val feature = hitFeatures.firstOrNull { !it.getStringProperty("name").isNullOrBlank() }
+            ?: hitFeatures.firstOrNull()
+            ?: return null
         val featureClass = feature.getStringProperty("highway")
         val trail = TrailFeature(
             name = feature.getStringProperty("name")?.takeIf { it.isNotBlank() },
@@ -368,6 +348,19 @@ class MapController {
         }
         val mergedGeometry = if (points.size >= 2) MapGeoJson.lineString(points) ?: featureGeometry else featureGeometry
         return MapTrailHit(trail, mergedGeometry, points)
+    }
+
+    private fun topLayerFeatures(
+        m: MapLibreMap,
+        rect: RectF,
+        layerSuffixes: List<String>,
+    ): List<Feature> {
+        for (layer in style?.layers.orEmpty().asReversed()) {
+            if (layerSuffixes.none { layer.id.endsWith(it) }) continue
+            val features = runCatching { m.queryRenderedFeatures(rect, layer.id) }.getOrDefault(emptyList())
+            if (features.isNotEmpty()) return features
+        }
+        return emptyList()
     }
 
     private fun parseOneway(raw: String?): Int? = when (raw?.trim()?.lowercase()) {

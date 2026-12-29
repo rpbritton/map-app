@@ -136,16 +136,10 @@ class MapViewModel(
 
     fun selectRoute(id: String?) {
         _state.update { state ->
-            state.copy(
+            state.withoutTrailSelection().copy(
                 selectedRouteId = id,
-                selectedTrail = null,
-                selectedTrailGeometry = null,
-                selectedTrailColorHex = null,
                 selectedPoi = null,
-                selectedTrailProfile = null,
-                selectedTrailProfileLoading = false,
                 selectedWaypoint = null,
-                scrubLatLng = null,
             )
         }
         viewModelScope.launch { settingsRepository.setLastRouteId(id) }
@@ -205,32 +199,16 @@ class MapViewModel(
     /** Shows the tapped POI card; the selected route stays active underneath. */
     fun selectPoi(poi: MapPoiHit?) {
         _state.update { state ->
-            state.copy(
-                selectedPoi = poi,
-                selectedWaypoint = null,
-                selectedTrail = if (poi != null) null else state.selectedTrail,
-                selectedTrailGeometry = if (poi != null) null else state.selectedTrailGeometry,
-                selectedTrailColorHex = if (poi != null) null else state.selectedTrailColorHex,
-                selectedTrailProfile = if (poi != null) null else state.selectedTrailProfile,
-                selectedTrailProfileLoading = if (poi != null) false else state.selectedTrailProfileLoading,
-                scrubLatLng = if (poi != null) null else state.scrubLatLng,
-            )
+            val next = if (poi != null) state.withoutTrailSelection() else state
+            next.copy(selectedPoi = poi, selectedWaypoint = null)
         }
     }
 
     /** Shows the tapped GPX waypoint card; returning from it restores the active route. */
     fun selectWaypoint(waypoint: GpxWaypoint?) {
         _state.update { state ->
-            state.copy(
-                selectedWaypoint = waypoint,
-                selectedPoi = if (waypoint != null) null else state.selectedPoi,
-                selectedTrail = if (waypoint != null) null else state.selectedTrail,
-                selectedTrailGeometry = if (waypoint != null) null else state.selectedTrailGeometry,
-                selectedTrailColorHex = if (waypoint != null) null else state.selectedTrailColorHex,
-                selectedTrailProfile = if (waypoint != null) null else state.selectedTrailProfile,
-                selectedTrailProfileLoading = if (waypoint != null) false else state.selectedTrailProfileLoading,
-                scrubLatLng = if (waypoint != null) null else state.scrubLatLng,
-            )
+            val next = if (waypoint != null) state.withoutTrailSelection() else state
+            next.copy(selectedWaypoint = waypoint, selectedPoi = null)
         }
     }
 
@@ -345,6 +323,15 @@ class MapViewModel(
         _state.update { it.copy(layerStack = next) }
         viewModelScope.launch { settingsRepository.setLayerStack(profile.key, next) }
     }
+
+    private fun MapUiState.withoutTrailSelection(): MapUiState = copy(
+        selectedTrail = null,
+        selectedTrailGeometry = null,
+        selectedTrailColorHex = null,
+        selectedTrailProfile = null,
+        selectedTrailProfileLoading = false,
+        scrubLatLng = null,
+    )
 
     companion object {
         fun factory(

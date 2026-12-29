@@ -198,7 +198,12 @@ class ProfileRepository(
     private fun loadState(): LoadedState {
         val doc = loadUserDocument()
         val catalog = runCatching { combinedCatalog(doc.profiles, doc.hiddenKeys) }.getOrElse { builtInCatalog }
-        return LoadedState(catalog, doc.profiles.mapTo(LinkedHashSet()) { it.key }.filterTo(LinkedHashSet()) { it !in builtInKeys })
+        val imported = doc.profiles
+            .asSequence()
+            .map { it.key }
+            .filter { it !in builtInKeys }
+            .toCollection(LinkedHashSet())
+        return LoadedState(catalog, imported)
     }
 
     private fun loadUserDocument(): UserProfilesDocument {
@@ -251,8 +256,7 @@ class ProfileRepository(
 
     private fun <T> mergeMissingByKey(saved: List<T>, bundled: List<T>, key: (T) -> String): List<T> {
         val existing = saved.mapTo(HashSet()) { key(it) }
-        val missing = bundled.filter { key(it) !in existing }
-        return if (missing.isEmpty()) saved else saved + missing
+        return saved + bundled.filter { key(it) !in existing }
     }
 
     /** Older builds stored one file per imported profile under `filesDir/profiles/`; merge them once. */

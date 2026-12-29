@@ -83,11 +83,7 @@ class SettingsRepository(
             // Earlier stored stacks used HeatmapLayerConfig ("type":"heatmap") and named URL
             // selectors ("period"/"url_key"). Migrate to the generic raster layer; url_key is now
             // ignored because cache identity is derived from tile_url.
-            val migrated = encoded
-                .replace("\"type\":\"heatmap\"", "\"type\":\"raster\"")
-                .replace("\"type\":\"topo\"", "\"type\":\"basemap\"")
-                .replace("\"period\":", "\"url_key\":")
-            return runCatching { json.decodeFromString(settingsSerializer, migrated) }
+            return runCatching { json.decodeFromString(settingsSerializer, migrateLegacyJson(encoded)) }
                 .map(::migrateLegacyLayers)
                 .getOrDefault(defaults)
                 .normalized()
@@ -105,11 +101,9 @@ class SettingsRepository(
         val activeKey = prefs[KEY_LEGACY_ACTIVE_PROFILE] ?: defaults.activeProfileKey
         val legacyStacks = prefs[KEY_LEGACY_LAYER_STACKS]
             ?.let { raw ->
-                val migrated = raw
-                    .replace("\"type\":\"heatmap\"", "\"type\":\"raster\"")
-                    .replace("\"type\":\"topo\"", "\"type\":\"basemap\"")
-                    .replace("\"period\":", "\"url_key\":")
-                runCatching { json.decodeFromString(legacyLayerStacksSerializer, migrated) }.getOrDefault(emptyMap())
+                runCatching {
+                    json.decodeFromString(legacyLayerStacksSerializer, migrateLegacyJson(raw))
+                }.getOrDefault(emptyMap())
             }
             .orEmpty()
         val profileSettings = LinkedHashMap<String, ProfileSettings>()
@@ -127,6 +121,11 @@ class SettingsRepository(
             ),
         ).normalized()
     }
+
+    private fun migrateLegacyJson(raw: String): String = raw
+        .replace("\"type\":\"heatmap\"", "\"type\":\"raster\"")
+        .replace("\"type\":\"topo\"", "\"type\":\"basemap\"")
+        .replace("\"period\":", "\"url_key\":")
 
     internal fun migrateLegacyLayers(settings: AppSettings): AppSettings =
         migrateLegacyLayers(settings, catalog)
@@ -169,15 +168,11 @@ class SettingsRepository(
             }
             if (migrated == stack) profileSettings else profileSettings.copy(layerStack = migrated)
         }
-        val withBundledLayers = if (catalog == null) {
-            migratedProfiles
-        } else {
-            migratedProfiles.mapValues { (key, profileSettings) ->
-                val stack = profileSettings.layerStack ?: return@mapValues profileSettings
-                val profile = catalog.profileOrNull(key) ?: return@mapValues profileSettings
-                val merged = mergeMissingLayers(stack, profile.layers)
-                if (merged == stack) profileSettings else profileSettings.copy(layerStack = merged)
-            }
+        val withBundledLayers = migratedProfiles.mapValues { (key, profileSettings) ->
+            val stack = profileSettings.layerStack ?: return@mapValues profileSettings
+            val bundled = catalog?.profileOrNull(key)?.layers ?: return@mapValues profileSettings
+            val merged = mergeMissingLayers(stack, bundled)
+            if (merged == stack) profileSettings else profileSettings.copy(layerStack = merged)
         }
         return settings.copy(
             profileSettings = withBundledLayers,
