@@ -78,6 +78,33 @@ class TrailSegmentsCodecTest {
     }
 }
 
+ class WebViewSessionsTest {
+    @Test
+    fun `builds login, origin and cookie domain urls`() {
+        assertThat(
+            WebViewSessions.sessionUrls("https://login.example.com/maps?x=1", "example.com"),
+        ).containsExactly(
+            "https://login.example.com/maps?x=1",
+            "https://login.example.com",
+            "https://example.com",
+            "https://www.example.com",
+        ).inOrder()
+        assertThat(WebViewSessions.sessionUrls(null, "example.com"))
+            .containsExactly("https://example.com", "https://www.example.com").inOrder()
+    }
+
+    @Test
+    fun `extracts unique cookie names and expiry headers for host and domain cookies`() {
+        val names = WebViewSessions.cookieNames("session=abc; malformed; theme=dark; session=fresh")
+        assertThat(names).containsExactly("session", "theme").inOrder()
+        assertThat(WebViewSessions.expiryHeaders(listOf("session"), "example.com")).containsExactly(
+            "session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/",
+            "session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; Domain=example.com",
+            "session=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; Domain=.example.com",
+        ).inOrder()
+    }
+}
+
 class OverlayProviderTest {
     private lateinit var server: MockWebServer
     private lateinit var cookies: InMemoryCookieStore

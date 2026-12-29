@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.rpbritton.mapapp.core.data.overlay.CookieStore
 import com.rpbritton.mapapp.core.data.overlay.OverlayRepository
+import com.rpbritton.mapapp.core.data.overlay.WebViewSessions
 import com.rpbritton.mapapp.core.data.profile.ProfileRepository
 import com.rpbritton.mapapp.core.data.profile.TrailProfileProvider
 import com.rpbritton.mapapp.core.data.route.RouteRepository
@@ -312,7 +313,9 @@ class MapViewModel(
     }
 
     fun clearSession(providerId: String, cookieDomain: String) {
+        val loginUrl = overlayRepository.configs.value[providerId]?.loginUrl
         if (cookieDomain.isNotBlank()) cookieStore.clear(cookieDomain)
+        WebViewSessions.clear(loginUrl, cookieDomain)
         overlayRepository.onSessionCleared(providerId)
     }
 
