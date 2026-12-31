@@ -50,6 +50,9 @@ interface TileStore {
 
     fun clearUnpinned(): Int
 
+    /** Reclaims disk pages left behind by deletes/evictions (SQLite VACUUM + WAL checkpoint). */
+    fun compact()
+
     fun close()
 }
 
@@ -275,6 +278,14 @@ class SqliteTileStore(
     }
 
     @Synchronized
+    override fun compact() {
+        val d = db
+        d.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        d.execSQL("VACUUM")
+        d.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+    }
+
+    @Synchronized
     override fun close() = helper.close()
 
     private class Helper(context: Context, name: String) : SQLiteOpenHelper(context, name, null, 1) {
@@ -412,6 +423,8 @@ class InMemoryTileStore : TileStore {
         unpinned.forEach { tiles.remove(it) }
         return unpinned.size
     }
+
+    override fun compact() = Unit
 
     override fun close() = Unit
 }

@@ -82,7 +82,9 @@ class SettingsViewModel(
     fun setBrowseCacheLimitMb(mb: Int) {
         viewModelScope.launch {
             settingsRepository.setBrowseCacheLimitMb(mb)
-            val removed = withContext(Dispatchers.IO) { tileStore.evictUnpinned(mb * 1024L * 1024L) }
+            val removed = withContext(Dispatchers.IO) {
+                tileStore.evictUnpinned(mb * 1024L * 1024L).also { if (it > 0) tileStore.compact() }
+            }
             refreshStats()
             _state.update {
                 it.copy(message = if (removed > 0) "Trimmed $removed cached tiles" else "Cache limit set to $mb MB")
@@ -114,6 +116,7 @@ class SettingsViewModel(
             withContext(Dispatchers.IO) {
                 routeRepository.reconcile()
                 tileStore.clearUnpinned()
+                tileStore.compact()
             }
             refreshStats()
             _state.update { it.copy(message = "Cleaned stale offline data and cached tiles") }
@@ -122,7 +125,9 @@ class SettingsViewModel(
 
     fun clearBrowseCache() {
         viewModelScope.launch {
-            val removed = withContext(Dispatchers.IO) { tileStore.clearUnpinned() }
+            val removed = withContext(Dispatchers.IO) {
+                tileStore.clearUnpinned().also { tileStore.compact() }
+            }
             val stats = withContext(Dispatchers.IO) { tileStore.stats() }
             _state.update {
                 it.copy(

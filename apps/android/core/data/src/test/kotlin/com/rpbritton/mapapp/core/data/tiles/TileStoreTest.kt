@@ -8,6 +8,7 @@ import com.rpbritton.mapapp.core.model.TileData
 import com.rpbritton.mapapp.core.model.TileFormat
 import com.rpbritton.mapapp.core.model.TileKey
 import com.rpbritton.mapapp.core.model.TileStoreStats
+import java.io.File
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -154,6 +155,30 @@ class TileStoreTest {
         assertThat(stats.totalTiles).isEqualTo(1)
         assertThat(stats.unpinnedTiles).isEqualTo(0)
         assertThat(stats.pinnedBytes).isEqualTo(400)
+    }
+
+     @Test
+     fun `compact reclaims sqlite space after bulk deletes and keeps remaining tiles`() {
+        val dbFile = context.getDatabasePath("tiles-test.db")
+        fun dirSize(): Long = listOf(
+            dbFile,
+            File("${dbFile.path}-wal"),
+            File("${dbFile.path}-shm"),
+        ).sumOf { if (it.exists()) it.length() else 0L }
+
+        val keep = key(900)
+        store.put(keep, tile(64))
+        store.pin("route", listOf(keep))
+        for (i in 0 until 64) {
+            store.put(key(i), TileData(ByteArray(64 * 1024), TileFormat.PNG, gzip = false))
+        }
+        assertThat(store.clearUnpinned()).isEqualTo(64)
+        val beforeCompact = dirSize()
+        store.compact()
+        val afterCompact = dirSize()
+
+        assertThat(afterCompact).isLessThan(beforeCompact)
+        assertThat(store.get(keep)).isNotNull()
     }
 
     @Test

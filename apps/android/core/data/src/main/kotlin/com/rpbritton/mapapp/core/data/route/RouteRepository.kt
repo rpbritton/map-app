@@ -149,9 +149,10 @@ class RouteRepository(
                 error = null,
             )
             scheduler.cancel(routeId)
-            tileStore.releaseRoute(routeId)
+            val released = tileStore.releaseRoute(routeId)
             overlayRepository.deleteSegments(routeId)
             dao.setHintsCached(routeId, false)
+            if (released.tilesDeleted > 0) tileStore.compact()
         }
     }
 
@@ -166,11 +167,13 @@ class RouteRepository(
     suspend fun delete(routeId: String): Boolean = withContext(io) {
         val entity = dao.get(routeId) ?: return@withContext false
         scheduler.cancel(routeId)
-        tileStore.releaseRoute(routeId)
+        val released = tileStore.releaseRoute(routeId)
         overlayRepository.deleteSegments(routeId)
         trackCache.remove(routeId)
         File(entity.localPath).delete()
-        dao.delete(routeId) > 0
+        val deleted = dao.delete(routeId) > 0
+        if (released.tilesDeleted > 0) tileStore.compact()
+        deleted
     }
 
     /** Cancels and clears offline caching for every route; returns how many were cleared. */
@@ -194,6 +197,7 @@ class RouteRepository(
             if (entity.hintsCached) dao.setHintsCached(entity.id, false)
             cleared++
         }
+        if (cleared > 0) tileStore.compact()
         cleared
     }
 
@@ -201,6 +205,7 @@ class RouteRepository(
     suspend fun resetMapCaches() = withContext(io) {
         clearAllOffline()
         tileStore.clearUnpinned()
+        tileStore.compact()
     }
 
     /**
